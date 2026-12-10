@@ -16,7 +16,7 @@ Kotlin, Jetpack Compose, MediaProjection, ML Kit OCR, Gemini REST API, foregroun
 
 ## Setup
 
-1. Install Android Studio (current stable) and open this folder. It uses Gradle 9.6 and AGP 9.5 through the wrapper and downloads platform 37.1 on first sync.
+1. Install Android Studio (current stable) and open this folder. It uses Gradle 9.9 and AGP 9.5 through the wrapper and downloads platform 37.1 on first sync.
 2. Get a Gemini API key at <https://aistudio.google.com/apikey>.
 3. Configure the key, either:
    - **In the app** (recommended): Settings > Gemini API > paste key > *Save & test*. It is stored encrypted with the Android Keystore.
