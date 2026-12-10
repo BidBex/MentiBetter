@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -100,153 +101,102 @@ private fun OverlayBubble(state: AssistantState, settings: AppSettings, actions:
     }
 }
 
+/**
+ * Compact panel: one line with the answer and small icons. Question, confidence, time and
+ * explanation only appear when enabled in Settings (or the explanation when the answer is tapped).
+ */
 @Composable
 private fun OverlayPanel(state: AssistantState, settings: AppSettings, actions: OverlayActions) {
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val panelWidth = settings.overlaySize.widthDp.coerceAtMost(screenWidthDp - 24)
+    val maxWidth = settings.overlaySize.widthDp.coerceAtMost(screenWidthDp - 24)
+    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = Modifier
-            .width(panelWidth.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .widthIn(min = 120.dp, max = maxWidth.dp)
+            .clip(shape)
             .background(PanelColor.copy(alpha = settings.overlayOpacity))
-            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)), RoundedCornerShape(20.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .border(BorderStroke(1.dp, statusColor(state).copy(alpha = 0.6f)), shape)
+            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
             .animateContentSize(),
     ) {
-        Header(state, settings, actions)
-        Spacer(Modifier.height(8.dp))
-        Body(state, settings, actions)
-    }
-}
+        val result = state.result
+        var showExplanation by remember(result) { mutableStateOf(settings.showExplanationByDefault) }
 
-@Composable
-private fun Header(state: AssistantState, settings: AppSettings, actions: OverlayActions) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(statusColor(state)))
-        Spacer(Modifier.width(8.dp))
-        Text("AnswerAI", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        if (settings.manualRefresh) {
-            HeaderIcon(Icons.Default.Refresh, "Analyze screen again", actions.onRefresh)
+        if (settings.showQuestion && result != null && state.phase == Phase.DONE) {
+            Text(
+                result.question.question,
+                color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp, end = 8.dp),
+            )
         }
-        HeaderIcon(Icons.Default.KeyboardArrowDown, "Minimize", actions.onMinimize)
-        HeaderIcon(Icons.Default.Close, "Close assistant", actions.onClose)
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f, fill = false)) {
+                MainLine(state, onToggleExplanation = { showExplanation = !showExplanation })
+            }
+            Spacer(Modifier.width(4.dp))
+            if (settings.manualRefresh) SmallIcon(Icons.Default.Refresh, "Analyze screen again", actions.onRefresh)
+            SmallIcon(Icons.Default.KeyboardArrowDown, "Minimize", actions.onMinimize)
+            SmallIcon(Icons.Default.Close, "Close assistant", actions.onClose)
+        }
+
+        if (result != null && state.phase == Phase.DONE) {
+            val meta = buildList {
+                if (settings.showConfidence) add(result.answer.confidence.label())
+                if (settings.showProcessingTime) add(formatDuration(result.processingMs) + if (result.fromCache) " (cached)" else "")
+            }
+            if (meta.isNotEmpty()) {
+                Text(meta.joinToString(" · "), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+            }
+            if (showExplanation && result.answer.explanation.isNotBlank()) {
+                Text(
+                    result.answer.explanation,
+                    color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 2.dp, end = 8.dp, bottom = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/** The single line shown in the panel: spinner, answer, "Not sure" or a short error. */
+@Composable
+private fun MainLine(state: AssistantState, onToggleExplanation: () -> Unit) {
+    val answer = state.result?.answer
+    when {
+        state.isBusy -> CircularProgressIndicator(
+            modifier = Modifier.padding(vertical = 6.dp).size(18.dp), strokeWidth = 2.dp, color = Accent,
+        )
+        state.phase == Phase.ERROR -> Text(
+            state.message ?: "Error. Tap refresh.",
+            color = Danger, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        state.phase == Phase.DONE && answer != null -> {
+            if (answer.isUncertain) {
+                Text("Not sure", color = Warning, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            } else {
+                Text(
+                    (answer.option?.let { "$it · " } ?: "") + answer.answer,
+                    color = Success, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable(onClick = onToggleExplanation),
+                )
+            }
+        }
+        else -> Text("…", color = Color.White.copy(alpha = 0.6f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
-private fun HeaderIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+private fun SmallIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .padding(start = 4.dp)
-            .size(32.dp)
+            .size(30.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
-    }
-}
-
-@Composable
-private fun Body(state: AssistantState, settings: AppSettings, actions: OverlayActions) {
-    when {
-        state.isBusy -> BusyBody(state)
-        state.phase == Phase.ERROR -> ErrorBody(state.message ?: "Something went wrong.", actions.onRefresh)
-        state.phase == Phase.DONE && state.result != null -> AnswerBody(state, settings)
-        else -> Text(
-            state.message ?: if (settings.autoDetect) "Waiting for a question on screen…" else "Tap refresh to analyze the screen.",
-            color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp,
-        )
-    }
-}
-
-@Composable
-private fun BusyBody(state: AssistantState) {
-    val label = when (state.phase) {
-        Phase.CAPTURING -> "Capturing screen…"
-        Phase.READING -> "Reading text…"
-        else -> "Finding the answer…"
-    }
-    Column {
-        state.detectedQuestion?.takeIf { state.phase == Phase.THINKING }?.let {
-            Text(it.question, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(8.dp))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Accent)
-            Spacer(Modifier.width(10.dp))
-            Text(label, color = Color.White, fontSize = 14.sp)
-        }
-    }
-}
-
-@Composable
-private fun ErrorBody(message: String, onRetry: () -> Unit) {
-    Column {
-        Text(message, color = Danger, fontSize = 14.sp)
-        TextButton(onClick = onRetry) { Text("Retry") }
-    }
-}
-
-@Composable
-private fun AnswerBody(state: AssistantState, settings: AppSettings) {
-    val result = state.result ?: return
-    val answer = result.answer
-    var showExplanation by remember(result) { mutableStateOf(settings.showExplanationByDefault) }
-
-    Column {
-        if (settings.showQuestion) {
-            Text("Question detected:", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-            Text(
-                result.question.question,
-                color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(10.dp))
-        }
-        Text("AI Answer:", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-        if (answer.isUncertain) {
-            Text("Not sure about this one", color = Warning, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                answer.option?.let {
-                    Box(
-                        Modifier.size(26.dp).clip(CircleShape).background(Success.copy(alpha = 0.2f)),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(it, color = Success, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(
-                    answer.answer,
-                    color = Success, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-            }
-        }
-
-        val meta = buildList {
-            if (settings.showConfidence) add("Confidence: ${answer.confidence.label()}")
-            if (settings.showProcessingTime) {
-                add("Processing time: ${formatDuration(result.processingMs)}" + if (result.fromCache) " (cached)" else "")
-            }
-        }
-        if (meta.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            meta.forEach { Text(it, color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp) }
-        }
-
-        if (answer.explanation.isNotBlank()) {
-            if (showExplanation) {
-                Spacer(Modifier.height(6.dp))
-                Text(answer.explanation, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
-            }
-            Text(
-                if (showExplanation) "Hide explanation" else "Show explanation",
-                color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .padding(top = 6.dp)
-                    .clickable { showExplanation = !showExplanation },
-            )
-        }
+        Icon(icon, contentDescription = description, tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(18.dp))
     }
 }
 

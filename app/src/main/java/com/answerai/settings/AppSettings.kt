@@ -17,9 +17,9 @@ data class AppSettings(
     val manualRefresh: Boolean = true,
     val overlayOpacity: Float = 0.85f,
     val overlaySize: OverlaySize = OverlaySize.MEDIUM,
-    val showQuestion: Boolean = true,
-    val showConfidence: Boolean = true,
-    val showProcessingTime: Boolean = true,
+    val showQuestion: Boolean = false,
+    val showConfidence: Boolean = false,
+    val showProcessingTime: Boolean = false,
     val showExplanationByDefault: Boolean = false,
 ) {
     val hasApiKey: Boolean get() = apiKey.isNotBlank()
