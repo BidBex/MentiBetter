@@ -1,6 +1,6 @@
 # AnswerAI
 
-[![Download APK](https://img.shields.io/badge/Download-APK%20for%20Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/BidBex/MentiBetter/releases/latest/download/AnswerAI.apk)
+[![Download APK](https://img.shields.io/badge/Download-APK%20for%20Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/BidBex/MentiBetter/raw/main/releases/AnswerAI.apk)
 
 Requires Android 10 or newer. Open the link on your phone, download `AnswerAI.apk` and install it. Android will ask you to allow installs from your browser or file manager the first time ("Install unknown apps"). All versions are on the [Releases page](https://github.com/BidBex/MentiBetter/releases).
 
@@ -51,7 +51,7 @@ export ANSWERAI_KEYSTORE_PASSWORD=...
 ./gradlew assembleRelease   # app/build/outputs/apk/release/app-release.apk
 ```
 
-Upload it to a GitHub Release as `AnswerAI.apk` so the download button above keeps working.
+Copy it to `releases/AnswerAI.apk` (the download button points there) and attach it to a GitHub Release.
 
 ## Build and test
 

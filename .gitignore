@@ -4,8 +4,8 @@ build/
 !gradle/wrapper/gradle-wrapper.jar
 .kotlin/
 captures/
-*.apk
 *.aab
+!releases/AnswerAI.apk
 
 # IDE
 .idea/
