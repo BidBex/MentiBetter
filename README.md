@@ -12,7 +12,7 @@ Kotlin, Jetpack Compose, MediaProjection, ML Kit OCR, Gemini REST API, foregroun
 
 ## Features
 
-- Floating overlay: draggable, minimizes to a bubble, expands to question + answer, refresh and close buttons, loading indicator, adjustable opacity and size.
+- Floating overlay: one small line with just the answer (tap it for the explanation), draggable, minimizes to a bubble, refresh and close buttons, loading indicator, adjustable opacity and size.
 - Automatic question-change detection (image hash + text similarity), so the same question is never sent twice. Answers are cached.
 - Structured Gemini answer (`answer`, `option`, `confidence`, `explanation`). Returns "not sure" instead of guessing.
 - Processing time shown for every answer.

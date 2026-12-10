@@ -98,7 +98,7 @@ fun SettingsScreen(viewModel: MainViewModel, modifier: Modifier) {
             SwitchRow("Show detected question", null, settings.showQuestion) { viewModel.update { s -> s.copy(showQuestion = it) } }
             SwitchRow("Show confidence", null, settings.showConfidence) { viewModel.update { s -> s.copy(showConfidence = it) } }
             SwitchRow("Show processing time", null, settings.showProcessingTime) { viewModel.update { s -> s.copy(showProcessingTime = it) } }
-            SwitchRow("Expand explanation by default", "Otherwise only the answer is shown", settings.showExplanationByDefault) {
+            SwitchRow("Show explanation by default", "Otherwise tap the answer to see it", settings.showExplanationByDefault) {
                 viewModel.update { s -> s.copy(showExplanationByDefault = it) }
             }
             TextButton(onClick = viewModel::clearAnswerCache) { Text("Clear answer cache") }

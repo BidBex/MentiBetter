@@ -49,11 +49,14 @@ class SettingsRepository(
             prefs[KEY_SHOW_CONF] = updated.showConfidence
             prefs[KEY_SHOW_TIME] = updated.showProcessingTime
             prefs[KEY_SHOW_EXPL] = updated.showExplanationByDefault
+            prefs[KEY_DISPLAY_VERSION] = DISPLAY_VERSION
         }
     }
 
     private fun Preferences.toSettings(): AppSettings {
         val d = AppSettings()
+        // Display toggles saved before the answer-only overlay (version 2) fall back to the new defaults.
+        val displayCurrent = (this[KEY_DISPLAY_VERSION] ?: 0) >= DISPLAY_VERSION
         return AppSettings(
             apiKey = this[KEY_API]?.let { cipher.decrypt(it) }?.ifBlank { null } ?: BuildConfig.GEMINI_API_KEY,
             baseUrl = this[KEY_BASE_URL]?.ifBlank { null } ?: BuildConfig.GEMINI_BASE_URL,
@@ -65,15 +68,17 @@ class SettingsRepository(
             manualRefresh = this[KEY_MANUAL] ?: d.manualRefresh,
             overlayOpacity = (this[KEY_OPACITY] ?: d.overlayOpacity).coerceIn(0.3f, 1f),
             overlaySize = this[KEY_SIZE]?.let { runCatching { OverlaySize.valueOf(it) }.getOrNull() } ?: d.overlaySize,
-            showQuestion = this[KEY_SHOW_Q] ?: d.showQuestion,
-            showConfidence = this[KEY_SHOW_CONF] ?: d.showConfidence,
-            showProcessingTime = this[KEY_SHOW_TIME] ?: d.showProcessingTime,
+            showQuestion = this[KEY_SHOW_Q]?.takeIf { displayCurrent } ?: d.showQuestion,
+            showConfidence = this[KEY_SHOW_CONF]?.takeIf { displayCurrent } ?: d.showConfidence,
+            showProcessingTime = this[KEY_SHOW_TIME]?.takeIf { displayCurrent } ?: d.showProcessingTime,
             showExplanationByDefault = this[KEY_SHOW_EXPL] ?: d.showExplanationByDefault,
         )
     }
 
     private companion object {
         val LEGACY_DEFAULT_MODELS = setOf("gemini-flash-latest")
+        const val DISPLAY_VERSION = 2
+        val KEY_DISPLAY_VERSION = androidx.datastore.preferences.core.intPreferencesKey("display_version")
         val KEY_API = stringPreferencesKey("api_key_enc")
         val KEY_BASE_URL = stringPreferencesKey("base_url")
         val KEY_MODEL = stringPreferencesKey("model")
