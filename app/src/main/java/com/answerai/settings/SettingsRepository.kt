@@ -1,0 +1,87 @@
+package com.answerai.settings
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.answerai.BuildConfig
+import com.answerai.utils.SecretCipher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "answerai_settings")
+
+/**
+ * Persists [AppSettings]. The API key is encrypted with the Android Keystore.
+ * Values that were never set fall back to the build-time defaults (BuildConfig), which come from
+ * the git-ignored local configuration described in the README.
+ */
+class SettingsRepository(
+    context: Context,
+    private val cipher: SecretCipher = SecretCipher(),
+) {
+    private val store = context.applicationContext.dataStore
+
+    val settings: Flow<AppSettings> = store.data
+        .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
+        .map { it.toSettings() }
+
+    suspend fun current(): AppSettings = settings.first()
+
+    suspend fun update(transform: (AppSettings) -> AppSettings) {
+        store.edit { prefs ->
+            val updated = transform(prefs.toSettings())
+            prefs[KEY_API] = cipher.encrypt(updated.apiKey)
+            prefs[KEY_BASE_URL] = updated.baseUrl
+            prefs[KEY_MODEL] = updated.model
+            prefs[KEY_LANGUAGE] = updated.answerLanguage
+            prefs[KEY_AUTO] = updated.autoDetect
+            prefs[KEY_MANUAL] = updated.manualRefresh
+            prefs[KEY_OPACITY] = updated.overlayOpacity
+            prefs[KEY_SIZE] = updated.overlaySize.name
+            prefs[KEY_SHOW_Q] = updated.showQuestion
+            prefs[KEY_SHOW_CONF] = updated.showConfidence
+            prefs[KEY_SHOW_TIME] = updated.showProcessingTime
+            prefs[KEY_SHOW_EXPL] = updated.showExplanationByDefault
+        }
+    }
+
+    private fun Preferences.toSettings(): AppSettings {
+        val d = AppSettings()
+        return AppSettings(
+            apiKey = this[KEY_API]?.let { cipher.decrypt(it) }?.ifBlank { null } ?: BuildConfig.GEMINI_API_KEY,
+            baseUrl = this[KEY_BASE_URL]?.ifBlank { null } ?: BuildConfig.GEMINI_BASE_URL,
+            model = this[KEY_MODEL]?.ifBlank { null } ?: BuildConfig.GEMINI_DEFAULT_MODEL,
+            answerLanguage = this[KEY_LANGUAGE] ?: d.answerLanguage,
+            autoDetect = this[KEY_AUTO] ?: d.autoDetect,
+            manualRefresh = this[KEY_MANUAL] ?: d.manualRefresh,
+            overlayOpacity = (this[KEY_OPACITY] ?: d.overlayOpacity).coerceIn(0.3f, 1f),
+            overlaySize = this[KEY_SIZE]?.let { runCatching { OverlaySize.valueOf(it) }.getOrNull() } ?: d.overlaySize,
+            showQuestion = this[KEY_SHOW_Q] ?: d.showQuestion,
+            showConfidence = this[KEY_SHOW_CONF] ?: d.showConfidence,
+            showProcessingTime = this[KEY_SHOW_TIME] ?: d.showProcessingTime,
+            showExplanationByDefault = this[KEY_SHOW_EXPL] ?: d.showExplanationByDefault,
+        )
+    }
+
+    private companion object {
+        val KEY_API = stringPreferencesKey("api_key_enc")
+        val KEY_BASE_URL = stringPreferencesKey("base_url")
+        val KEY_MODEL = stringPreferencesKey("model")
+        val KEY_LANGUAGE = stringPreferencesKey("answer_language")
+        val KEY_AUTO = booleanPreferencesKey("auto_detect")
+        val KEY_MANUAL = booleanPreferencesKey("manual_refresh")
+        val KEY_OPACITY = floatPreferencesKey("overlay_opacity")
+        val KEY_SIZE = stringPreferencesKey("overlay_size")
+        val KEY_SHOW_Q = booleanPreferencesKey("show_question")
+        val KEY_SHOW_CONF = booleanPreferencesKey("show_confidence")
+        val KEY_SHOW_TIME = booleanPreferencesKey("show_time")
+        val KEY_SHOW_EXPL = booleanPreferencesKey("show_explanation")
+    }
+}

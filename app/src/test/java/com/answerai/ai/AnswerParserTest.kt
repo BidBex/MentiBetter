@@ -1,0 +1,73 @@
+package com.answerai.ai
+
+import com.answerai.data.AnswerOption
+import com.answerai.data.Confidence
+import com.answerai.data.ParsedQuestion
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class AnswerParserTest {
+    private val mc = ParsedQuestion(
+        "What is the capital of Australia?",
+        listOf(AnswerOption("A", "Sydney"), AnswerOption("B", "Canberra"), AnswerOption("C", "Melbourne")),
+    )
+    private val open = ParsedQuestion("Who wrote Hamlet?", emptyList())
+
+    @Test
+    fun `parses the documented example`() {
+        val a = AnswerParser.parse(
+            """{"answer":"Canberra","option":"B","confidence":"high","explanation":"Canberra is the capital of Australia."}""",
+            mc,
+        )
+        assertEquals("Canberra", a.answer)
+        assertEquals("B", a.option)
+        assertEquals(Confidence.HIGH, a.confidence)
+        assertEquals("Canberra is the capital of Australia.", a.explanation)
+    }
+
+    @Test
+    fun `option letter wins over mismatching text`() {
+        val a = AnswerParser.parse("""{"answer":"Sydney","option":"b","confidence":"medium","explanation":""}""", mc)
+        assertEquals("Canberra", a.answer)
+        assertEquals("B", a.option)
+    }
+
+    @Test
+    fun `matches option by text when letter is missing`() {
+        val a = AnswerParser.parse("""{"answer":"melbourne","option":"","confidence":"low","explanation":""}""", mc)
+        assertEquals("C", a.option)
+    }
+
+    @Test
+    fun `answer that is not an option becomes uncertain`() {
+        val a = AnswerParser.parse("""{"answer":"Perth","option":"","confidence":"high","explanation":""}""", mc)
+        assertEquals(Confidence.UNCERTAIN, a.confidence)
+        assertTrue(a.isUncertain)
+    }
+
+    @Test
+    fun `empty answer is uncertain`() {
+        val a = AnswerParser.parse("""{"answer":"","option":"","confidence":"high","explanation":"unclear"}""", open)
+        assertTrue(a.isUncertain)
+    }
+
+    @Test
+    fun `tolerates code fences and surrounding text`() {
+        val a = AnswerParser.parse("```json\n{\"answer\":\"Shakespeare\",\"option\":\"\",\"confidence\":\"high\",\"explanation\":\"\"}\n```", open)
+        assertEquals("Shakespeare", a.answer)
+        assertNull(a.option)
+    }
+
+    @Test
+    fun `non json is rejected`() {
+        try {
+            AnswerParser.parse("I think it is Canberra", mc)
+            fail("expected exception")
+        } catch (e: AiException.BadResponse) {
+            // expected
+        }
+    }
+}
