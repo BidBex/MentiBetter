@@ -158,9 +158,9 @@ class AssistantPipeline(
             val ocrResult = try {
                 ocr.recognize(bitmap)
             } catch (e: OcrException) {
-                Log.w(TAG, "OCR failed", e)
+                Log.e(TAG, "OCR failed", e)
                 runtime.update { it.copy(ocr = StageStatus.ERROR) }
-                fail("Could not read the screen text. Tap refresh to retry.")
+                fail("Could not read the screen text (${e.cause?.javaClass?.simpleName ?: e.message}). Tap refresh to retry.")
                 return
             }
 

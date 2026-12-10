@@ -46,8 +46,8 @@ android {
         applicationId = "com.answerai"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
 
         // NOTE: a key placed here is compiled into the APK and can be extracted.
         // Leave empty in distributed builds and let users enter their own key in Settings,
@@ -82,8 +82,10 @@ android {
     buildTypes {
         release {
             signingConfigs.findByName("release")?.let { signingConfig = it }
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // ML Kit's native OCR pipeline looks up Java classes by name, so R8 renaming breaks it
+            // at runtime ("could not read the screen text"). Keep shrinking off.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
