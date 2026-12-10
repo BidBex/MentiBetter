@@ -25,7 +25,6 @@ import com.answerai.overlay.OverlayManager
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -50,7 +49,6 @@ class AssistantService : Service() {
     private var overlay: OverlayManager? = null
     private var pipeline: AssistantPipeline? = null
     private var ocr: MlKitOcrEngine? = null
-    private var loop: Job? = null
     private var started = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -58,7 +56,7 @@ class AssistantService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> startAssistant(intent)
-            ACTION_REFRESH -> pipeline?.let { scope.launch { it.refresh() } }
+            ACTION_REFRESH -> pipeline?.refresh()
             ACTION_STOP -> stopAssistant()
             else -> if (!started) stopSelf()
         }
@@ -108,7 +106,7 @@ class AssistantService : Service() {
             context = this,
             runtime = runtime,
             settings = container.settings,
-            onRefresh = { pipeline?.let { p -> scope.launch { p.refresh() } } },
+            onRefresh = { pipeline?.refresh() },
             onClose = { stopAssistant() },
         )
         overlay = overlayManager
@@ -116,6 +114,7 @@ class AssistantService : Service() {
         val ocrEngine = MlKitOcrEngine()
         ocr = ocrEngine
         val p = AssistantPipeline(
+            scope = scope,
             capture = captureManager,
             ocr = ocrEngine,
             extractor = QuestionExtractor(),
@@ -139,9 +138,8 @@ class AssistantService : Service() {
         runtime.update {
             AssistantState(running = true, phase = Phase.IDLE, capture = StageStatus.OK)
         }
-        loop = scope.launch { p.runAutoDetection() }
-        // Analyze right away so the user sees an answer without tapping anything.
-        scope.launch { p.refresh() }
+        // Starts change detection and analyzes right away, so no tap is needed for the first answer.
+        p.start()
     }
 
     private fun failAndStop(message: String) {
@@ -164,8 +162,7 @@ class AssistantService : Service() {
 
     private fun shutdown() {
         started = false
-        loop?.cancel()
-        loop = null
+        pipeline?.stop()
         overlay?.destroy()
         overlay = null
         capture?.onProjectionStopped = null

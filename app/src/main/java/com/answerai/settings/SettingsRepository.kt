@@ -57,7 +57,9 @@ class SettingsRepository(
         return AppSettings(
             apiKey = this[KEY_API]?.let { cipher.decrypt(it) }?.ifBlank { null } ?: BuildConfig.GEMINI_API_KEY,
             baseUrl = this[KEY_BASE_URL]?.ifBlank { null } ?: BuildConfig.GEMINI_BASE_URL,
-            model = this[KEY_MODEL]?.ifBlank { null } ?: BuildConfig.GEMINI_DEFAULT_MODEL,
+            // Earlier versions saved a slow thinking model as the default; move those users to the fast default.
+            model = this[KEY_MODEL]?.ifBlank { null }?.takeUnless { it in LEGACY_DEFAULT_MODELS }
+                ?: BuildConfig.GEMINI_DEFAULT_MODEL,
             answerLanguage = this[KEY_LANGUAGE] ?: d.answerLanguage,
             autoDetect = this[KEY_AUTO] ?: d.autoDetect,
             manualRefresh = this[KEY_MANUAL] ?: d.manualRefresh,
@@ -71,6 +73,7 @@ class SettingsRepository(
     }
 
     private companion object {
+        val LEGACY_DEFAULT_MODELS = setOf("gemini-flash-latest")
         val KEY_API = stringPreferencesKey("api_key_enc")
         val KEY_BASE_URL = stringPreferencesKey("base_url")
         val KEY_MODEL = stringPreferencesKey("model")

@@ -1,11 +1,11 @@
 package com.answerai.service
 
+import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
 import com.answerai.ai.AiConfig
 import com.answerai.ai.AiException
 import com.answerai.ai.AnswerEngine
-import com.answerai.capture.CapturedFrame
 import com.answerai.capture.ScreenCaptureManager
 import com.answerai.data.AiAnswer
 import com.answerai.data.AnswerCache
@@ -18,34 +18,39 @@ import com.answerai.ocr.OcrException
 import com.answerai.ocr.QuestionExtractor
 import com.answerai.settings.AppSettings
 import com.answerai.settings.SettingsRepository
-import com.answerai.utils.FrameHash
 import com.answerai.utils.FrameHasher
+import com.answerai.utils.FrameSample
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.coroutineContext
 
 /** What the pipeline needs from the floating window. */
 interface OverlayHost {
     /** Overlay rectangle in real screen pixels, or null when not shown. */
     fun boundsOnScreen(): Box?
 
-    /** Hide / restore the overlay so it does not appear in (and get read from) a screenshot. */
+    /** Hide / restore the overlay so it is not in the screenshot and does not cover the question. */
     fun setHiddenForCapture(hidden: Boolean)
 }
 
 /**
  * Screen capture -> change detection -> OCR -> question extraction -> AI -> state update.
  *
- * Cheap checks run first: when no new frame arrived, or the frame fingerprint is unchanged,
- * nothing else runs. OCR only runs on a changed, stable screen, and the AI is only called
- * for a question that is not already cached.
+ * All methods run on the main thread (the service scope); heavy work is moved off it with
+ * withContext or suspending APIs. Only one analysis runs at a time. A manual refresh cancels
+ * the running analysis (including a slow AI request) and starts over.
+ *
+ * Change detection works on small thumbnails with the overlay area masked, so the overlay can
+ * stay visible while polling. The frame that is actually read is taken with the overlay hidden
+ * for ~0.1 s, so text behind it is read too.
  */
 class AssistantPipeline(
+    private val scope: CoroutineScope,
     private val capture: ScreenCaptureManager,
     private val ocr: OcrEngine,
     private val extractor: QuestionExtractor,
@@ -55,190 +60,212 @@ class AssistantPipeline(
     private val runtime: AssistantRuntime,
     private val overlay: OverlayHost,
 ) {
-    private val mutex = Mutex()
+    private var loopJob: Job? = null
+    private var analysisJob: Job? = null
 
-    private var lastSeenHash: FrameHash? = null
-    private var lastProcessedHash: FrameHash? = null
+    private var lastSample: FrameSample? = null
+    private var processedSample: FrameSample? = null
     private var pendingChange = false
     private var lastQuestion: ParsedQuestion? = null
     private var lastAnswerOk = false
     private var cooldownUntil = 0L
+    private var lastNetworkAt = 0L
 
-    /** Poll loop for automatic detection. Runs until cancelled. */
-    suspend fun runAutoDetection() {
-        while (coroutineContext.isActive) {
+    fun start() {
+        loopJob?.cancel()
+        loopJob = scope.launch { pollLoop() }
+        scope.launch { warmUpIfIdle(force = true) }
+        refresh()
+    }
+
+    fun stop() {
+        loopJob?.cancel()
+        analysisJob?.cancel()
+        overlay.setHiddenForCapture(false)
+    }
+
+    /** User-initiated analysis. Always restarts, even if an analysis is in progress. */
+    fun refresh() {
+        analysisJob?.cancel()
+        cooldownUntil = 0L
+        runtime.update { it.copy(phase = Phase.CAPTURING, capture = StageStatus.ACTIVE, message = null) }
+        analysisJob = scope.launch { guarded { analyze(manual = true) } }
+    }
+
+    private suspend fun pollLoop() {
+        while (scope.isActive) {
+            delay(POLL_INTERVAL_MS)
             try {
+                if (analysisJob?.isActive == true) continue
                 val s = settings.current()
-                if (s.autoDetect && !mutex.isLocked && SystemClock.elapsedRealtime() >= cooldownUntil) {
-                    tick(s)
+                if (!s.autoDetect || SystemClock.elapsedRealtime() < cooldownUntil) continue
+                if (screenChangedAndSettled()) {
+                    analysisJob = scope.launch { guarded { analyze(manual = false) } }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                Log.e(TAG, "Auto-detection tick failed", e)
-                fail("Something went wrong. Tap refresh to retry.")
+                Log.e(TAG, "Change detection failed", e)
             }
-            delay(POLL_INTERVAL_MS)
         }
     }
 
-    /** User-initiated analysis (refresh button / notification action). */
-    suspend fun refresh() {
-        if (mutex.isLocked) return
-        try {
-            val s = settings.current()
-            val start = SystemClock.elapsedRealtime()
-            runtime.update { it.copy(phase = Phase.CAPTURING, capture = StageStatus.ACTIVE, message = null) }
-            // Hide the overlay so content under it is readable and the overlay text is not OCR'd.
-            overlay.setHiddenForCapture(true)
-            val frame = try {
-                capture.grab(fresh = true)
-            } finally {
-                overlay.setHiddenForCapture(false)
-            }
-            if (frame == null) {
-                runtime.update { it.copy(capture = StageStatus.ERROR) }
-                fail("Screen capture is not available. Restart the assistant.")
-                return
-            }
-            // If no fresh frame arrived, the cached one may still contain the overlay: mask it.
-            process(frame, s, start, manual = true, ignore = if (frame.isNew) null else overlayBoundsInFrame())
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            Log.e(TAG, "Manual refresh failed", e)
-            fail("Something went wrong. Tap refresh to retry.")
-        }
-    }
-
-    private suspend fun tick(s: AppSettings) {
-        val frame = capture.grab(fresh = false) ?: return
-        val ignore = overlayBoundsInFrame()
-
-        if (frame.isNew) {
-            val hash = withContext(Dispatchers.Default) { FrameHasher.hash(frame.bitmap, ignore) }
-            val previous = lastSeenHash
-            lastSeenHash = hash
-            val processed = lastProcessedHash
-            if (processed != null && hash.distanceTo(processed) <= FrameHasher.CHANGE_THRESHOLD) {
+    /** True once the screen differs from the last analyzed frame and has stopped changing. */
+    private suspend fun screenChangedAndSettled(): Boolean {
+        val frame = capture.latest() ?: return false
+        if (!frame.isNew) {
+            // No new frames means the screen is static.
+            if (pendingChange) {
                 pendingChange = false
-                return
+                return true
             }
-            val stable = previous != null && hash.distanceTo(previous) <= FrameHasher.CHANGE_THRESHOLD
-            if (!stable) {
-                pendingChange = true
-                return
-            }
-        } else if (!pendingChange) {
-            return
+            return false
+        }
+        val mask = overlayBoundsInFrame()
+        val sample = withContext(Dispatchers.Default) { FrameHasher.sample(frame.bitmap, mask) }
+        val previous = lastSample
+        lastSample = sample
+        val processed = processedSample
+        if (processed != null && sample.distanceTo(processed) <= FrameHasher.CHANGE_THRESHOLD) {
+            pendingChange = false
+            return false
+        }
+        if (previous == null || sample.distanceTo(previous) > FrameHasher.CHANGE_THRESHOLD) {
+            // Still changing (transition / scrolling). Open the network connection meanwhile.
+            if (!pendingChange) scope.launch { warmUpIfIdle(force = false) }
+            pendingChange = true
+            return false
         }
         pendingChange = false
-        process(frame, s, SystemClock.elapsedRealtime(), manual = false, ignore = ignore)
+        return true
     }
 
-    private suspend fun process(frame: CapturedFrame, s: AppSettings, start: Long, manual: Boolean, ignore: Box?) {
-        mutex.withLock {
-            val bitmap = frame.bitmap
-            lastProcessedHash = withContext(Dispatchers.Default) { FrameHasher.hash(bitmap, ignore) }
-            lastSeenHash = lastProcessedHash
+    private suspend fun analyze(manual: Boolean) {
+        val s = settings.current()
+        val start = SystemClock.elapsedRealtime()
+        runtime.update { it.copy(phase = Phase.CAPTURING, capture = StageStatus.ACTIVE, message = null) }
 
-            if (ScreenCaptureManager.looksBlank(bitmap)) {
+        val bitmap = captureWithoutOverlay()
+        if (bitmap == null) {
+            runtime.update { it.copy(capture = StageStatus.ERROR) }
+            fail("Screen capture is not available. Restart the assistant.")
+            return
+        }
+        val captureMs = SystemClock.elapsedRealtime() - start
+        val sample = withContext(Dispatchers.Default) { FrameHasher.sample(bitmap, null) }
+        processedSample = sample
+        lastSample = sample
+        pendingChange = false
+
+        if (ScreenCaptureManager.looksBlank(bitmap)) {
+            runtime.update {
+                it.copy(phase = Phase.ERROR, capture = StageStatus.ERROR, message = "The screen is blank or protected from capture.")
+            }
+            return
+        }
+        runtime.update { it.copy(phase = Phase.READING, capture = StageStatus.OK, ocr = StageStatus.ACTIVE) }
+
+        val ocrStart = SystemClock.elapsedRealtime()
+        val ocrResult = try {
+            ocr.recognize(bitmap)
+        } catch (e: OcrException) {
+            Log.e(TAG, "OCR failed", e)
+            runtime.update { it.copy(ocr = StageStatus.ERROR) }
+            fail("Could not read the screen text (${e.cause?.javaClass?.simpleName ?: e.message}). Tap refresh to retry.")
+            return
+        }
+        val ocrMs = SystemClock.elapsedRealtime() - ocrStart
+
+        val parsed = when (val extraction = extractor.extract(ocrResult)) {
+            is Extraction.Found -> extraction.question
+            is Extraction.NotFound -> {
                 runtime.update {
                     it.copy(
-                        phase = Phase.ERROR, capture = StageStatus.ERROR,
-                        message = "The screen is blank or protected from capture.",
+                        phase = if (manual) Phase.ERROR else Phase.IDLE, ocr = StageStatus.OK, ai = StageStatus.IDLE,
+                        message = if (manual) "No question found on screen." else null,
                     )
                 }
                 return
             }
-            runtime.update {
-                it.copy(phase = Phase.READING, capture = StageStatus.OK, ocr = StageStatus.ACTIVE, message = null)
-            }
+        }
+        runtime.update { it.copy(ocr = StageStatus.OK, detectedQuestion = parsed) }
 
-            val ocrResult = try {
-                ocr.recognize(bitmap)
-            } catch (e: OcrException) {
-                Log.e(TAG, "OCR failed", e)
-                runtime.update { it.copy(ocr = StageStatus.ERROR) }
-                fail("Could not read the screen text (${e.cause?.javaClass?.simpleName ?: e.message}). Tap refresh to retry.")
-                return
-            }
+        // Same question already answered: keep the answer (also absorbs OCR jitter).
+        val previous = lastQuestion
+        if (!manual && lastAnswerOk && previous != null && previous.isSameAs(parsed)) {
+            runtime.update { it.copy(phase = Phase.DONE) }
+            return
+        }
 
-            val parsed = when (val extraction = extractor.extract(ocrResult, ignore)) {
-                is Extraction.Found -> extraction.question
-                is Extraction.NotFound -> {
-                    runtime.update {
-                        it.copy(
-                            phase = Phase.IDLE, ocr = StageStatus.OK, ai = StageStatus.IDLE,
-                            message = if (manual) "No question found on screen." else null,
-                        )
-                    }
-                    return
-                }
-            }
+        cache.get(parsed)?.let { cached ->
+            finish(parsed, cached, start, fromCache = true, captureMs = captureMs, ocrMs = ocrMs, aiMs = 0)
+            return
+        }
 
-            runtime.update { it.copy(ocr = StageStatus.OK, detectedQuestion = parsed) }
+        if (!s.hasApiKey) {
+            fail("Add your Gemini API key in Settings.")
+            return
+        }
+        runtime.update { it.copy(phase = Phase.THINKING, ai = StageStatus.ACTIVE) }
+        val aiStart = SystemClock.elapsedRealtime()
+        try {
+            val answer = askWithRetry(parsed, AiConfig(s.apiKey, s.baseUrl, s.model, s.answerLanguage))
+            lastNetworkAt = SystemClock.elapsedRealtime()
+            cache.put(parsed, answer)
+            finish(parsed, answer, start, fromCache = false, captureMs = captureMs, ocrMs = ocrMs,
+                aiMs = SystemClock.elapsedRealtime() - aiStart)
+        } catch (e: AiException) {
+            Log.w(TAG, "AI request failed: ${e.message}")
+            if (e is AiException.RateLimited) {
+                cooldownUntil = SystemClock.elapsedRealtime() + (e.retryAfterMs ?: DEFAULT_RATE_LIMIT_COOLDOWN_MS)
+            }
+            lastAnswerOk = false
+            runtime.update { it.copy(ai = StageStatus.ERROR) }
+            fail(e.message ?: "AI request failed.")
+        }
+    }
 
-            // Same question as before and already answered: nothing to do (also covers OCR jitter).
-            val previous = lastQuestion
-            if (!manual && lastAnswerOk && previous != null && previous.isSameAs(parsed)) {
-                runtime.update { it.copy(phase = Phase.DONE) }
-                return
-            }
-
-            val cached = cache.get(parsed)
-            if (cached != null) {
-                finish(parsed, cached, SystemClock.elapsedRealtime() - start, fromCache = true)
-                return
-            }
-
-            val config = AiConfig(s.apiKey, s.baseUrl, s.model, s.answerLanguage)
-            if (!s.hasApiKey) {
-                fail("Add your Gemini API key in Settings.")
-                return
-            }
-            runtime.update { it.copy(phase = Phase.THINKING, ai = StageStatus.ACTIVE) }
-            try {
-                val answer = askWithRetry(parsed, config)
-                cache.put(parsed, answer)
-                finish(parsed, answer, SystemClock.elapsedRealtime() - start, fromCache = false)
-            } catch (e: AiException) {
-                Log.w(TAG, "AI request failed: ${e.message}")
-                if (e is AiException.RateLimited) {
-                    cooldownUntil = SystemClock.elapsedRealtime() + (e.retryAfterMs ?: DEFAULT_RATE_LIMIT_COOLDOWN_MS)
-                }
-                lastAnswerOk = false
-                runtime.update { it.copy(ai = StageStatus.ERROR) }
-                fail(e.message ?: "AI request failed.")
-            }
+    private suspend fun captureWithoutOverlay(): Bitmap? {
+        overlay.setHiddenForCapture(true)
+        return try {
+            capture.grabAfterSettle()
+        } finally {
+            overlay.setHiddenForCapture(false)
         }
     }
 
     private suspend fun askWithRetry(question: ParsedQuestion, config: AiConfig): AiAnswer {
-        var attempt = 0
-        while (true) {
-            try {
-                return engine.answer(question, config)
-            } catch (e: AiException) {
-                if (e.isTransient && attempt < MAX_RETRIES) {
-                    attempt++
-                    delay(RETRY_DELAY_MS)
-                } else {
-                    throw e
-                }
-            }
+        try {
+            return engine.answer(question, config)
+        } catch (e: AiException) {
+            if (!e.isTransient) throw e
+            delay(RETRY_DELAY_MS)
+            return engine.answer(question, config)
         }
     }
 
-    private fun finish(question: ParsedQuestion, answer: AiAnswer, elapsedMs: Long, fromCache: Boolean) {
+    private suspend fun warmUpIfIdle(force: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastNetworkAt < WARM_CONNECTION_MS) return
+        val s = settings.current()
+        if (!s.hasApiKey) return
+        lastNetworkAt = now
+        engine.warmUp(AiConfig(s.apiKey, s.baseUrl, s.model, s.answerLanguage))
+    }
+
+    private fun finish(
+        question: ParsedQuestion, answer: AiAnswer, start: Long, fromCache: Boolean,
+        captureMs: Long, ocrMs: Long, aiMs: Long,
+    ) {
         lastQuestion = question
         lastAnswerOk = !answer.isUncertain
+        val total = SystemClock.elapsedRealtime() - start
         runtime.update {
             it.copy(
                 phase = Phase.DONE,
                 ai = StageStatus.OK,
                 detectedQuestion = question,
-                result = AnswerResult(question, answer, elapsedMs, fromCache),
+                result = AnswerResult(question, answer, total, fromCache, captureMs, ocrMs, aiMs),
                 message = null,
             )
         }
@@ -246,6 +273,17 @@ class AssistantPipeline(
 
     private fun fail(message: String) {
         runtime.update { it.copy(phase = Phase.ERROR, message = message) }
+    }
+
+    private suspend fun guarded(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.e(TAG, "Analysis failed", e)
+            fail("Something went wrong. Tap refresh to retry.")
+        }
     }
 
     private fun overlayBoundsInFrame(): Box? {
@@ -260,9 +298,10 @@ class AssistantPipeline(
 
     private companion object {
         const val TAG = "AssistantPipeline"
-        const val POLL_INTERVAL_MS = 600L
-        const val MAX_RETRIES = 1
-        const val RETRY_DELAY_MS = 400L
+        const val POLL_INTERVAL_MS = 300L
+        const val RETRY_DELAY_MS = 300L
         const val DEFAULT_RATE_LIMIT_COOLDOWN_MS = 10_000L
+        /** Re-open the connection if it has been idle longer than this (servers drop idle connections). */
+        const val WARM_CONNECTION_MS = 45_000L
     }
 }

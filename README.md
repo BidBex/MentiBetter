@@ -27,7 +27,7 @@ Kotlin, Jetpack Compose, MediaProjection, ML Kit OCR, Gemini REST API, foregroun
    - **At build time** for your own debug builds: copy `.env.example` to `.env` (or add the same keys to `local.properties`, or export them as environment variables) and set `GEMINI_API_KEY`. Both files are git-ignored.
 4. Run on a device (Android 10+). `./gradlew installDebug` also works.
 
-Configuration keys: `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-flash-latest`), `GEMINI_BASE_URL` (default Google's `v1beta` endpoint). The model can also be changed in Settings; after a key is saved, the app lists the models your key can use.
+Configuration keys: `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), `GEMINI_BASE_URL` (default Google's `v1beta` endpoint). The model can also be changed in Settings; after a key is saved, the app lists the models your key can use.
 
 > **Security warning.** Any key compiled into an APK (the build-time option) can be extracted by anyone who has the APK. Never ship a build containing your key. For distribution, either let each user enter their own key, or run a small backend that holds the key and point *API base URL* at it. `GeminiAnswerEngine` sits behind the `AnswerEngine` interface so it can be replaced, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -72,7 +72,8 @@ Unit tests cover question extraction, answer parsing and validation, the Gemini 
 - **Layout heuristics.** The question is assumed to be the largest text block with options below it. Unusual layouts (image-only options, options beside the question) can be misread. Questions that depend on images are not supported.
 - **Correctness.** Gemini can be wrong. Answers marked low confidence or "not sure" should not be trusted. Opinion/poll questions have no correct answer and are returned as uncertain.
 - **Capture lifetime.** The consent token dies with the process, so after Android kills the app you must press Start again.
-- **Latency** depends on the network and model. Flash-class models are fastest. Thinking-enabled models may be slower.
+- **Latency** depends on the network and model. With the default `gemini-3.5-flash-lite` (minimal thinking) a manual refresh typically takes around 1 s; automatic detection adds up to ~0.6 s to wait for the screen to settle. The Assistant tab shows the capture / OCR / AI split.
+- **Brief flicker.** The overlay hides for about 0.1 s each time the screen is read, so text behind it is captured too.
 - **API key storage.** The in-app key is encrypted, but a rooted device can still read process memory.
 
 ## Device test checklist

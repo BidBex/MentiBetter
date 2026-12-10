@@ -116,4 +116,23 @@ class GeminiAnswerEngineTest {
         )
         assertEquals(listOf("gemini-a"), engine.listModels(config()).getOrThrow())
     }
+
+    @Test
+    fun `requests minimal thinking first`() = runTest {
+        server.enqueue(MockResponse().setBody(envelope("""{"answer":"Canberra","option":"B","confidence":"high","explanation":""}""")))
+        engine.answer(question, config())
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"thinkingLevel\":\"minimal\""))
+    }
+
+    @Test
+    fun `falls back to a supported thinking level and remembers it`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"message":"thinking_level MINIMAL is not supported"}}"""))
+        server.enqueue(MockResponse().setBody(envelope("""{"answer":"Canberra","option":"B","confidence":"high","explanation":""}""")))
+        server.enqueue(MockResponse().setBody(envelope("""{"answer":"Canberra","option":"B","confidence":"high","explanation":""}""")))
+        assertEquals("B", engine.answer(question, config()).option)
+        assertTrue(server.takeRequest().body.readUtf8().contains("minimal"))
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"thinkingLevel\":\"low\""))
+        engine.answer(question, config())
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"thinkingLevel\":\"low\""))
+    }
 }

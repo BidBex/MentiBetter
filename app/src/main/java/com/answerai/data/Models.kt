@@ -20,6 +20,7 @@ data class AnswerOption(val label: String, val text: String)
 data class ParsedQuestion(
     val question: String,
     val options: List<AnswerOption>,
+    /** All recognized screen text, top to bottom. Lets the AI recover options the heuristics missed. */
     val context: String = "",
     val language: String? = null,
 ) {
@@ -67,4 +68,7 @@ data class AnswerResult(
     val answer: AiAnswer,
     val processingMs: Long,
     val fromCache: Boolean,
+    val captureMs: Long = 0,
+    val ocrMs: Long = 0,
+    val aiMs: Long = 0,
 )

@@ -43,17 +43,53 @@ class GeminiAnswerEngine(
         .callTimeout(REQUEST_TIMEOUT_S, TimeUnit.SECONDS)
         .build()
 
+    /** Thinking level that the model accepted last time (null = send no thinking config). */
+    private val thinkingByModel = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     override suspend fun answer(question: ParsedQuestion, config: AiConfig): AiAnswer {
         if (config.apiKey.isBlank()) throw AiException.MissingApiKey()
-        val body = buildRequestBody(question, config)
+        val model = modelPath(config.model)
+        val known = thinkingByModel[model]
+        val levels = if (known != null) listOf(known) else THINKING_LEVELS
+        var lastError: AiException? = null
+        for (level in levels) {
+            try {
+                val answer = send(question, config, model, level.ifEmpty { null })
+                thinkingByModel[model] = level
+                return answer
+            } catch (e: AiException.Api) {
+                // Model does not accept this thinking level: try the next lighter option.
+                if (e.code == 400 && e.message?.contains("think", ignoreCase = true) == true) {
+                    lastError = e
+                    continue
+                }
+                throw e
+            }
+        }
+        throw lastError ?: AiException.BadResponse("no usable configuration")
+    }
+
+    private suspend fun send(question: ParsedQuestion, config: AiConfig, model: String, thinkingLevel: String?): AiAnswer {
+        val body = buildRequestBody(question, config, thinkingLevel)
         val request = Request.Builder()
-            .url("${config.baseUrl.trimEnd('/')}/models/${modelPath(config.model)}:generateContent")
+            .url("${config.baseUrl.trimEnd('/')}/models/$model:generateContent")
             .header("x-goog-api-key", config.apiKey)
             .post(body.toRequestBody(JSON_MEDIA))
             .build()
-
         val text = execute(request) { responseBody -> extractText(responseBody) }
         return AnswerParser.parse(text, question)
+    }
+
+    override suspend fun warmUp(config: AiConfig) {
+        if (config.apiKey.isBlank()) return
+        runCatchingAi {
+            val request = Request.Builder()
+                .url("${config.baseUrl.trimEnd('/')}/models?pageSize=1")
+                .header("x-goog-api-key", config.apiKey)
+                .get()
+                .build()
+            execute(request) { }
+        }
     }
 
     override suspend fun checkConnection(config: AiConfig): Result<Unit> = runCatchingAi {
@@ -97,7 +133,7 @@ class GeminiAnswerEngine(
 
     private fun modelPath(model: String): String = model.trim().removePrefix("models/")
 
-    internal fun buildRequestBody(question: ParsedQuestion, config: AiConfig): String {
+    internal fun buildRequestBody(question: ParsedQuestion, config: AiConfig, thinkingLevel: String? = "minimal"): String {
         val root = buildJsonObject {
             putJsonObject("systemInstruction") {
                 putJsonArray("parts") { add(buildJsonObject { put("text", PromptBuilder.SYSTEM_INSTRUCTION) }) }
@@ -117,6 +153,9 @@ class GeminiAnswerEngine(
                 put("maxOutputTokens", MAX_OUTPUT_TOKENS)
                 put("responseMimeType", "application/json")
                 put("responseSchema", responseSchema())
+                if (thinkingLevel != null) {
+                    putJsonObject("thinkingConfig") { put("thinkingLevel", thinkingLevel) }
+                }
             }
         }
         return root.toString()
@@ -205,12 +244,15 @@ class GeminiAnswerEngine(
     companion object {
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private val JSON = Json { ignoreUnknownKeys = true }
-        private const val REQUEST_TIMEOUT_S = 20L
-        private const val MAX_OUTPUT_TOKENS = 2048
+        private const val REQUEST_TIMEOUT_S = 12L
+        private const val MAX_OUTPUT_TOKENS = 1024
+
+        /** Fastest first. "" means: send no thinking config and use the model default. */
+        private val THINKING_LEVELS = listOf("minimal", "low", "")
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
     }

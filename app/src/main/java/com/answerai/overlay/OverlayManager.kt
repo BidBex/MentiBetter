@@ -3,7 +3,6 @@ package com.answerai.overlay
 import android.content.Context
 import android.graphics.PixelFormat
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.compose.ui.platform.ComposeView
@@ -106,8 +105,12 @@ class OverlayManager(
 
     override fun setHiddenForCapture(hidden: Boolean) {
         val view = root ?: return
-        // Called from the main thread (service scope). The next captured frame will no longer contain the overlay.
-        view.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+        val p = params ?: return
+        // Window-level alpha is applied by the compositor, so the very next frame is overlay-free.
+        p.alpha = if (hidden) 0f else 1f
+        p.flags = if (hidden) p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        else p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        runCatching { windowManager.updateViewLayout(view, p) }
     }
 
     override fun boundsOnScreen(): Box? {
