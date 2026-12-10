@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">AnswerAI</string>
+    <string name="notification_channel_name">Assistant status</string>
+    <string name="notification_channel_description">Shown while the AnswerAI floating assistant is running</string>
+    <string name="notification_title">AnswerAI is running</string>
+    <string name="notification_text">Tap to open. The floating assistant is active.</string>
+    <string name="notification_action_stop">Stop</string>
+    <string name="notification_action_refresh">Analyze</string>
+</resources>
