@@ -58,7 +58,7 @@ Copy it to `releases/AnswerAI.apk` (the download button points there) and attach
 ```bash
 ./gradlew testDebugUnitTest     # unit tests
 ./gradlew assembleDebug         # debug APK
-./gradlew assembleRelease       # release (R8 + resource shrinking), unsigned
+./gradlew assembleRelease       # release APK (unsigned unless signing env vars are set)
 ./gradlew lintDebug
 ```
 
