@@ -1,5 +1,9 @@
 # AnswerAI
 
+[![Download APK](https://img.shields.io/badge/Download-APK%20for%20Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/BidBex/MentiBetter/releases/latest/download/AnswerAI.apk)
+
+Requires Android 10 or newer. Open the link on your phone, download `AnswerAI.apk` and install it. Android will ask you to allow installs from your browser or file manager the first time ("Install unknown apps"). All versions are on the [Releases page](https://github.com/BidBex/MentiBetter/releases).
+
 An Android floating assistant. It reads the question shown on your screen (with your explicit screen-capture consent), asks Google Gemini for the answer, and shows it in a small draggable window above the current app. The first target is Mentimeter. The pipeline is generic, so other quiz apps work if the question and options are on screen as text.
 
 Kotlin, Jetpack Compose, MediaProjection, ML Kit OCR, Gemini REST API, foreground service, MVVM. Min SDK 29 (Android 10), compile/target SDK 37.
@@ -36,6 +40,18 @@ Configuration keys: `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-flash-late
    - **Notifications** (Android 13+): the service shows an ongoing notification with Stop / Analyze actions. Optional.
    - **Screen capture**: Android's official consent dialog. It must be accepted every time; Android does not allow remembering it.
 4. Switch to Mentimeter. The overlay shows the answer when a new question appears. Tap the refresh icon to analyze again.
+
+## Releasing
+
+Build a signed APK with a keystore of your own (keep it private and backed up; the same key is needed for every update):
+
+```bash
+export ANSWERAI_KEYSTORE=/path/to/release.jks
+export ANSWERAI_KEYSTORE_PASSWORD=...
+./gradlew assembleRelease   # app/build/outputs/apk/release/app-release.apk
+```
+
+Upload it to a GitHub Release as `AnswerAI.apk` so the download button above keeps working.
 
 ## Build and test
 

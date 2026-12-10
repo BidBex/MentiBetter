@@ -65,8 +65,23 @@ android {
         )
     }
 
+    // Release signing: set ANSWERAI_KEYSTORE, ANSWERAI_KEYSTORE_PASSWORD (and optionally
+    // ANSWERAI_KEY_ALIAS) as environment variables. Without them the release APK is unsigned.
+    val keystorePath = System.getenv("ANSWERAI_KEYSTORE")
+    if (!keystorePath.isNullOrBlank()) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("ANSWERAI_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANSWERAI_KEY_ALIAS") ?: "answerai"
+                keyPassword = System.getenv("ANSWERAI_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
