@@ -77,6 +77,7 @@ fun AssistantScreen(viewModel: MainViewModel, modifier: Modifier, onRefresh: () 
                 }
                 Hint("Confidence: ${answer.confidence.label()}")
                 Hint("Processing time: ${formatDuration(result.processingMs)}" + if (result.fromCache) " (cached)" else "")
+                Hint("Capture ${result.captureMs} ms · OCR ${result.ocrMs} ms · AI ${result.aiMs} ms")
                 if (answer.explanation.isNotBlank()) Text(answer.explanation, style = MaterialTheme.typography.bodyMedium)
             }
         }

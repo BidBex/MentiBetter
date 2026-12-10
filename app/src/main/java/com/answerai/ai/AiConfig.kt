@@ -22,5 +22,5 @@ sealed class AiException(message: String, cause: Throwable? = null) : Exception(
 
     /** Worth an automatic retry. */
     val isTransient: Boolean
-        get() = this is Network || this is Timeout || (this is Api && code >= 500)
+        get() = this is Network || (this is Api && code >= 500)
 }

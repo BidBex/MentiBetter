@@ -15,6 +15,7 @@ import com.answerai.utils.ScreenMetrics
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** A captured frame. [isNew] is false when the screen has not changed since the previous grab. */
@@ -136,22 +137,25 @@ class ScreenCaptureManager(private val context: Context) {
         cached = null
     }
 
-    /**
-     * Returns the newest frame.
-     * @param fresh wait for the screen to deliver a frame produced after this call (use after hiding the overlay).
-     */
-    suspend fun grab(fresh: Boolean, timeoutMs: Long = FRAME_TIMEOUT_MS): CapturedFrame? {
+    /** Newest frame for change detection. [CapturedFrame.isNew] is false when nothing changed since the last call. */
+    fun latest(): CapturedFrame? {
         if (reader == null) return null
-        if (fresh) {
-            frameSignal.tryReceive()
-            reader?.acquireLatestImage()?.close()
-            withTimeoutOrNull(timeoutMs) { frameSignal.receive() }
-        }
+        frameSignal.tryReceive()
         readLatest()?.let { return CapturedFrame(it, true) }
-        cached?.let { return CapturedFrame(it, false) }
-        // No frame yet (just started): wait for the first one.
-        withTimeoutOrNull(timeoutMs) { frameSignal.receive() }
-        return readLatest()?.let { CapturedFrame(it, true) }
+        return cached?.let { CapturedFrame(it, false) }
+    }
+
+    /**
+     * Frame taken after the caller hid the overlay. Waits [settleMs] so the compositor has drawn
+     * the screen without the overlay, then takes the newest frame (or waits briefly for one).
+     */
+    suspend fun grabAfterSettle(settleMs: Long = SETTLE_MS): Bitmap? {
+        if (reader == null) return null
+        delay(settleMs)
+        frameSignal.tryReceive()
+        readLatest()?.let { return it }
+        withTimeoutOrNull(FRAME_TIMEOUT_MS) { frameSignal.receive() }
+        return readLatest() ?: cached
     }
 
     private fun readLatest(): Bitmap? {
@@ -200,7 +204,8 @@ class ScreenCaptureManager(private val context: Context) {
     companion object {
         /** Long edge of the capture in pixels. Large enough for OCR of normal text, small enough to be fast. */
         const val MAX_LONG_SIDE = 1600
-        const val FRAME_TIMEOUT_MS = 500L
+        const val FRAME_TIMEOUT_MS = 400L
+        const val SETTLE_MS = 90L
 
         /** FLAG_SECURE content and DRM video are delivered as solid black. */
         fun looksBlank(bitmap: Bitmap): Boolean {

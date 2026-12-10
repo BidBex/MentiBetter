@@ -42,10 +42,11 @@ class AnswerParserTest {
     }
 
     @Test
-    fun `answer that is not an option becomes uncertain`() {
+    fun `answer that is not a detected option is kept with low confidence`() {
         val a = AnswerParser.parse("""{"answer":"Perth","option":"","confidence":"high","explanation":""}""", mc)
-        assertEquals(Confidence.UNCERTAIN, a.confidence)
-        assertTrue(a.isUncertain)
+        assertEquals("Perth", a.answer)
+        assertNull(a.option)
+        assertEquals(Confidence.LOW, a.confidence)
     }
 
     @Test

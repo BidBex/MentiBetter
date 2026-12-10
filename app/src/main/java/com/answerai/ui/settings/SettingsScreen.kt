@@ -159,7 +159,7 @@ private fun ApiSection(
                 }
             }
         }
-        Hint("Flash-class models are fastest. Pick one or type any model id.")
+        Hint("Fastest: gemini-3.5-flash-lite or gemini-3.1-flash-lite (about 1 s). Bigger models are slower. Thinking is set to the lowest level the model allows.")
 
         OutlinedTextField(
             value = baseUrl,

@@ -22,16 +22,35 @@ class UtilsTest {
         assertNull(LanguageDetector.detect("12345"))
     }
 
+    private fun sample(luma: IntArray, masked: BooleanArray = BooleanArray(luma.size)) = FrameSample(luma, masked)
+
     @Test
-    fun `frame hash distance`() {
-        val a = IntArray(FrameHasher.GRID_W * FrameHasher.GRID_H) { (it * 7) % 255 }
-        val same = FrameHasher.fromLuma(a)
-        assertEquals(0, FrameHasher.distance(same, FrameHasher.fromLuma(a.copyOf())))
+    fun `frame sample distance`() {
+        val size = FrameHasher.GRID_W * FrameHasher.GRID_H
+        val a = IntArray(size) { (it * 37) % 255 }
+        assertEquals(0, sample(a).distanceTo(sample(a.copyOf())))
 
-        val inverted = IntArray(a.size) { 255 - a[it] }
-        assertTrue(FrameHasher.distance(same, FrameHasher.fromLuma(inverted)) > FrameHasher.CHANGE_THRESHOLD)
+        val inverted = IntArray(size) { 255 - a[it] }
+        assertTrue(sample(a).distanceTo(sample(inverted)) > FrameHasher.CHANGE_THRESHOLD)
 
-        val tweaked = a.copyOf().also { it[5] = 255; it[6] = 0 }
-        assertTrue(FrameHasher.distance(same, FrameHasher.fromLuma(tweaked)) <= FrameHasher.CHANGE_THRESHOLD)
+        val tweaked = a.copyOf().also { it[100] = 255; it[101] = 0 }
+        assertTrue(sample(a).distanceTo(sample(tweaked)) <= FrameHasher.CHANGE_THRESHOLD)
+    }
+
+    @Test
+    fun `masked cells in either sample are ignored`() {
+        val size = FrameHasher.GRID_W * FrameHasher.GRID_H
+        val a = IntArray(size) { (it * 37) % 255 }
+        val inverted = IntArray(size) { 255 - a[it] }
+        val allMasked = BooleanArray(size) { true }
+        assertEquals(0, sample(a).distanceTo(sample(inverted, allMasked)))
+    }
+
+    @Test
+    fun `mask covers status bar row and overlay box`() {
+        val mask = FrameHasher.mask(330, 320, com.answerai.data.Box(0, 160, 330, 320))
+        assertTrue(mask[0])
+        assertTrue(!mask[FrameHasher.GRID_W * 5 + 3])
+        assertTrue(mask[FrameHasher.GRID_W * 20 + 3])
     }
 }

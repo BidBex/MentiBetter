@@ -34,8 +34,9 @@ object AnswerParser {
                 if (byText != null) {
                     option = byText.label
                 } else {
+                    // Not one of the detected options (OCR may have missed some): keep the answer, flag it.
                     option = null
-                    if (answer.isNotBlank()) confidence = Confidence.UNCERTAIN // answer is not one of the options
+                    if (answer.isNotBlank() && confidence != Confidence.UNCERTAIN) confidence = Confidence.LOW
                 }
             }
         } else {

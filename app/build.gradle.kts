@@ -46,8 +46,8 @@ android {
         applicationId = "com.answerai"
         minSdk = 29
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.1.0"
 
         // NOTE: a key placed here is compiled into the APK and can be extracted.
         // Leave empty in distributed builds and let users enter their own key in Settings,
@@ -61,7 +61,7 @@ android {
         buildConfigField(
             "String",
             "GEMINI_DEFAULT_MODEL",
-            loadLocalConfig("GEMINI_MODEL", "gemini-flash-latest").asBuildConfigString(),
+            loadLocalConfig("GEMINI_MODEL", "gemini-3.5-flash-lite").asBuildConfigString(),
         )
     }
 
