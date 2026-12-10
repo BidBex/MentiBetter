@@ -1,0 +1,6 @@
+# Android SDK location (Android Studio writes this file automatically)
+sdk.dir=/path/to/Android/Sdk
+
+# Optional AI configuration, same keys as .env.example (git-ignored file)
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-flash-latest
