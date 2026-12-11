@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -44,7 +45,31 @@ fun AppScaffold(
     onRefresh: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
+    onOpenAppInfo: () -> Unit,
 ) {
+    var showAccessibilityHelp by remember { mutableStateOf(false) }
+    if (showAccessibilityHelp) {
+        AlertDialog(
+            onDismissRequest = { showAccessibilityHelp = false },
+            title = { Text("Turn on auto-answer") },
+            text = {
+                Text(
+                    "AnswerAI uses an Android accessibility service to tap the right option, type answers and press Submit for you. " +
+                        "It only acts when you tap the ✓ button or turn on Auto-answer in Settings.\n\n" +
+                        "1. Open Accessibility settings > Installed apps > AnswerAI auto-answer and turn it on.\n" +
+                        "2. If Android says \"Restricted setting\", open App info, tap ⋮ (top right) > Allow restricted settings, then try step 1 again.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showAccessibilityHelp = false; onOpenAccessibilitySettings() }) { Text("Accessibility settings") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAccessibilityHelp = false; onOpenAppInfo() }) { Text("App info") }
+            },
+        )
+    }
+
     var selected by remember { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
 
@@ -94,9 +119,10 @@ fun AppScaffold(
                 viewModel, modifier, onStart, onStop,
                 onOpenOverlaySettings, onOpenNotificationSettings,
                 onOpenApiSettings = { selected = Tab.SETTINGS.ordinal },
+                onSetUpAccessibility = { showAccessibilityHelp = true },
             )
             Tab.ASSISTANT -> AssistantScreen(viewModel, modifier, onRefresh)
-            Tab.SETTINGS -> SettingsScreen(viewModel, modifier)
+            Tab.SETTINGS -> SettingsScreen(viewModel, modifier, onSetUpAccessibility = { showAccessibilityHelp = true })
         }
     }
 }

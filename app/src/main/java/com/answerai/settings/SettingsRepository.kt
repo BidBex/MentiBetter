@@ -50,6 +50,8 @@ class SettingsRepository(
             prefs[KEY_SHOW_TIME] = updated.showProcessingTime
             prefs[KEY_SHOW_EXPL] = updated.showExplanationByDefault
             prefs[KEY_DISPLAY_VERSION] = DISPLAY_VERSION
+            prefs[KEY_AUTO_ANSWER] = updated.autoAnswer.name
+            prefs[KEY_FILL_SUBMITS] = updated.fillButtonSubmits
         }
     }
 
@@ -72,6 +74,8 @@ class SettingsRepository(
             showConfidence = this[KEY_SHOW_CONF]?.takeIf { displayCurrent } ?: d.showConfidence,
             showProcessingTime = this[KEY_SHOW_TIME]?.takeIf { displayCurrent } ?: d.showProcessingTime,
             showExplanationByDefault = this[KEY_SHOW_EXPL] ?: d.showExplanationByDefault,
+            autoAnswer = this[KEY_AUTO_ANSWER]?.let { runCatching { AutoAnswer.valueOf(it) }.getOrNull() } ?: d.autoAnswer,
+            fillButtonSubmits = this[KEY_FILL_SUBMITS] ?: d.fillButtonSubmits,
         )
     }
 
@@ -91,5 +95,7 @@ class SettingsRepository(
         val KEY_SHOW_CONF = booleanPreferencesKey("show_confidence")
         val KEY_SHOW_TIME = booleanPreferencesKey("show_time")
         val KEY_SHOW_EXPL = booleanPreferencesKey("show_explanation")
+        val KEY_AUTO_ANSWER = stringPreferencesKey("auto_answer")
+        val KEY_FILL_SUBMITS = booleanPreferencesKey("fill_button_submits")
     }
 }

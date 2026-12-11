@@ -54,8 +54,8 @@ fun AssistantScreen(viewModel: MainViewModel, modifier: Modifier, onRefresh: () 
                 Hint("Nothing detected yet.")
             } else {
                 Text(question.question, style = MaterialTheme.typography.bodyLarge)
-                question.options.forEach {
-                    Text("${it.label}. ${it.text}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                question.options.forEachIndexed { i, it ->
+                    Text("${i + 1}. ${it.text}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 question.language?.let { Hint("Language: $it") }
             }
@@ -71,14 +71,19 @@ fun AssistantScreen(viewModel: MainViewModel, modifier: Modifier, onRefresh: () 
                     Text("Not sure about this question", color = Warning, fontWeight = FontWeight.Bold)
                 } else {
                     Text(
-                        (answer.option?.let { "$it. " } ?: "") + answer.answer,
+                        answer.answer,
                         style = MaterialTheme.typography.titleLarge, color = Success, fontWeight = FontWeight.Bold,
                     )
                 }
                 Hint("Confidence: ${answer.confidence.label()}")
                 Hint("Processing time: ${formatDuration(result.processingMs)}" + if (result.fromCache) " (cached)" else "")
                 Hint("Capture ${result.captureMs} ms · OCR ${result.ocrMs} ms · AI ${result.aiMs} ms")
+                answer.option?.let { opt ->
+                    val index = result.question.options.indexOfFirst { it.label == opt }
+                    if (index >= 0) Hint("Option ${index + 1} of ${result.question.options.size}")
+                }
                 if (answer.explanation.isNotBlank()) Text(answer.explanation, style = MaterialTheme.typography.bodyMedium)
+                state.actionMessage?.let { Hint("Auto-answer: $it") }
             }
         }
 

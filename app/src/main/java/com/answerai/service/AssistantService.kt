@@ -107,6 +107,7 @@ class AssistantService : Service() {
             runtime = runtime,
             settings = container.settings,
             onRefresh = { pipeline?.refresh() },
+            onFill = { pipeline?.fillNow() },
             onClose = { stopAssistant() },
         )
         overlay = overlayManager

@@ -6,4 +6,6 @@
     <string name="notification_text">Tap to open. The floating assistant is active.</string>
     <string name="notification_action_stop">Stop</string>
     <string name="notification_action_refresh">Analyze</string>
+    <string name="accessibility_label">AnswerAI auto-answer</string>
+    <string name="accessibility_description">Lets AnswerAI select the answer it found, type answers into text boxes and press Submit in the app you are using. It only acts when you use the fill button or turn on Auto-answer in AnswerAI settings. Screen content is not stored or sent anywhere by this service.</string>
 </resources>

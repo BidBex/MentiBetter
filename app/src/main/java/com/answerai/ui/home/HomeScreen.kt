@@ -39,6 +39,7 @@ fun HomeScreen(
     onOpenOverlaySettings: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenApiSettings: () -> Unit,
+    onSetUpAccessibility: () -> Unit,
 ) {
     val assistant by viewModel.assistant.collectAsState()
     val permissions by viewModel.permissions.collectAsState()
@@ -107,6 +108,15 @@ fun HomeScreen(
                 if (!permissions.notifications) TextButton(onClick = onOpenNotificationSettings) { Text("Allow") }
             }
             Hint("Android shows an ongoing notification while screen capture is active, with Stop and Analyze buttons.")
+
+            StatusRow(
+                "Auto-answer (accessibility)",
+                if (permissions.accessibility) "On" else "Off (optional)",
+                if (permissions.accessibility) Tone.OK else Tone.NEUTRAL,
+            ) {
+                if (!permissions.accessibility) TextButton(onClick = onSetUpAccessibility) { Text("Set up") }
+            }
+            Hint("Optional. Lets AnswerAI tap the right option, type answers and press Submit.")
 
             val (apiText, apiTone) = when (api.state) {
                 ApiState.NOT_CONFIGURED -> "No API key" to Tone.WARN

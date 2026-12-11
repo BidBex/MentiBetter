@@ -71,6 +71,8 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenOverlaySettings = { openOverlaySettings() },
                     onOpenNotificationSettings = { openNotificationSettings() },
+                    onOpenAccessibilitySettings = { openAccessibilitySettings() },
+                    onOpenAppInfo = { openAppInfo() },
                 )
             }
         }
@@ -103,6 +105,15 @@ class MainActivity : ComponentActivity() {
         startActivity(
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
         )
+    }
+
+    private fun openAccessibilitySettings() {
+        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
+
+    /** Android 13+ blocks accessibility for sideloaded apps until "Allow restricted settings" is chosen here. */
+    private fun openAppInfo() {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
     }
 
     private fun openOverlaySettings() {

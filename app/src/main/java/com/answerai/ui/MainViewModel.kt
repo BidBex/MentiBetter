@@ -28,6 +28,7 @@ data class ApiStatus(val state: ApiState = ApiState.UNKNOWN, val detail: String?
 data class PermissionState(
     val overlay: Boolean = false,
     val notifications: Boolean = true,
+    val accessibility: Boolean = false,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -64,7 +65,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val notifications = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
-        return PermissionState(overlay = Settings.canDrawOverlays(ctx), notifications = notifications)
+        return PermissionState(
+            overlay = Settings.canDrawOverlays(ctx),
+            notifications = notifications,
+            accessibility = com.answerai.action.AnswerAccessibilityService.isEnabled(ctx),
+        )
     }
 
     fun showMessage(text: String) {

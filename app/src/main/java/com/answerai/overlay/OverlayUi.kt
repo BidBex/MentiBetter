@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
@@ -60,6 +61,7 @@ class OverlayActions(
     val onMinimize: () -> Unit,
     val onRefresh: () -> Unit,
     val onClose: () -> Unit,
+    val onFill: () -> Unit = {},
 )
 
 @Composable
@@ -92,7 +94,7 @@ private fun OverlayBubble(state: AssistantState, settings: AppSettings, actions:
             )
             state.phase == Phase.DONE && answer != null && !answer.isUncertain ->
                 Text(
-                    answer.option ?: "✓",
+                    "✓",
                     color = Success, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 )
             state.phase == Phase.ERROR -> Text("!", color = Danger, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -135,9 +137,21 @@ private fun OverlayPanel(state: AssistantState, settings: AppSettings, actions: 
                 MainLine(state, onToggleExplanation = { showExplanation = !showExplanation })
             }
             Spacer(Modifier.width(4.dp))
+            val canFill = state.phase == Phase.DONE && result != null && !result.answer.isUncertain
+            if (state.actionBusy) {
+                Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Success)
+                }
+            } else if (canFill) {
+                SmallIcon(Icons.Default.Check, "Fill in this answer", actions.onFill, tint = Success)
+            }
             if (settings.manualRefresh) SmallIcon(Icons.Default.Refresh, "Analyze screen again", actions.onRefresh)
             SmallIcon(Icons.Default.KeyboardArrowDown, "Minimize", actions.onMinimize)
             SmallIcon(Icons.Default.Close, "Close assistant", actions.onClose)
+        }
+
+        state.actionMessage?.let {
+            Text(it, color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp, modifier = Modifier.padding(bottom = 2.dp))
         }
 
         if (result != null && state.phase == Phase.DONE) {
@@ -176,7 +190,7 @@ private fun MainLine(state: AssistantState, onToggleExplanation: () -> Unit) {
                 Text("Not sure", color = Warning, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             } else {
                 Text(
-                    (answer.option?.let { "$it · " } ?: "") + answer.answer,
+                    answer.answer,
                     color = Success, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable(onClick = onToggleExplanation),
@@ -188,7 +202,12 @@ private fun MainLine(state: AssistantState, onToggleExplanation: () -> Unit) {
 }
 
 @Composable
-private fun SmallIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+private fun SmallIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    tint: Color = Color.White.copy(alpha = 0.75f),
+) {
     Box(
         modifier = Modifier
             .size(30.dp)
@@ -196,7 +215,7 @@ private fun SmallIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, des
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(18.dp))
     }
 }
 

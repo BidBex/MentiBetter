@@ -6,6 +6,13 @@ enum class OverlaySize(val widthDp: Int, val label: String) {
     LARGE(360, "Large"),
 }
 
+/** What to do with an answer once it arrives (needs the accessibility service). */
+enum class AutoAnswer(val label: String) {
+    OFF("Off"),
+    SELECT("Select only"),
+    SUBMIT("Select & submit"),
+}
+
 /** All user-configurable options. */
 data class AppSettings(
     val apiKey: String = "",
@@ -21,6 +28,9 @@ data class AppSettings(
     val showConfidence: Boolean = false,
     val showProcessingTime: Boolean = false,
     val showExplanationByDefault: Boolean = false,
+    val autoAnswer: AutoAnswer = AutoAnswer.OFF,
+    /** Whether the overlay's fill button also presses Submit. */
+    val fillButtonSubmits: Boolean = true,
 ) {
     val hasApiKey: Boolean get() = apiKey.isNotBlank()
 

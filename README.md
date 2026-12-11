@@ -16,6 +16,7 @@ Kotlin, Jetpack Compose, MediaProjection, ML Kit OCR, Gemini REST API, foregroun
 - Automatic question-change detection (image hash + text similarity), so the same question is never sent twice. Answers are cached.
 - Structured Gemini answer (`answer`, `option`, `confidence`, `explanation`). Returns "not sure" instead of guessing.
 - Processing time shown for every answer.
+- Optional auto-answer (accessibility service): taps the right option or types the answer into the text box, and can press Submit. Off by default. Use the ✓ in the floating window to fill in one answer, or Settings > Auto-answer to do it automatically for confident answers.
 - Errors (no network, rate limit, bad key, OCR failure, blank/protected screen) appear as one short line with a Retry button.
 
 ## Setup
@@ -39,6 +40,7 @@ Configuration keys: `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-3.5-flash-
    - **Display over other apps** (`SYSTEM_ALERT_WINDOW`): to draw the floating window. Opens Android's settings page.
    - **Notifications** (Android 13+): the service shows an ongoing notification with Stop / Analyze actions. Optional.
    - **Screen capture**: Android's official consent dialog. It must be accepted every time; Android does not allow remembering it.
+   - **Accessibility** (optional, for auto-answer): Home > Auto-answer > Set up. Turn on *AnswerAI auto-answer* in Android's Accessibility settings. On Android 13+ sideloaded apps first need App info > ⋮ > *Allow restricted settings*.
 4. Switch to Mentimeter. The overlay shows the answer when a new question appears. Tap the refresh icon to analyze again.
 
 ## Releasing
@@ -74,6 +76,7 @@ Unit tests cover question extraction, answer parsing and validation, the Gemini 
 - **Capture lifetime.** The consent token dies with the process, so after Android kills the app you must press Start again.
 - **Latency** depends on the network and model. With the default `gemini-3.5-flash-lite` (minimal thinking) a manual refresh typically takes around 1 s; automatic detection adds up to ~0.6 s to wait for the screen to settle. The Assistant tab shows the capture / OCR / AI split.
 - **Brief flicker.** The overlay hides for about 0.1 s each time the screen is read, so text behind it is captured too.
+- **Auto-answer** finds the option by its text in the accessibility tree (Chrome and most apps expose it) and falls back to tapping where OCR saw it. Custom-drawn quiz apps may not expose a text box, in which case typing fails with a short message. Each question is filled in once, only for high/medium confidence.
 - **API key storage.** The in-app key is encrypted, but a rooted device can still read process memory.
 
 ## Device test checklist

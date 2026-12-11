@@ -22,6 +22,9 @@ data class AssistantState(
     val result: AnswerResult? = null,
     /** Short user-facing hint or error, shown with a retry action when [phase] is ERROR. */
     val message: String? = null,
+    /** Outcome of the last auto-answer / fill action ("Submitted", or why it failed). */
+    val actionMessage: String? = null,
+    val actionBusy: Boolean = false,
 ) {
     val isBusy: Boolean get() = phase == Phase.CAPTURING || phase == Phase.READING || phase == Phase.THINKING
 }
