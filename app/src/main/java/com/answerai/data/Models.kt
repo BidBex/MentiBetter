@@ -13,8 +13,11 @@ data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
         other.centerX in left..right && other.centerY in top..bottom
 }
 
-/** One answer option found on screen, labelled A, B, C... in reading order. */
-data class AnswerOption(val label: String, val text: String)
+/**
+ * One answer option found on screen, labelled A, B, C... in reading order. The label is internal
+ * (Mentimeter shows no letters). [box] is the option's position in the captured frame.
+ */
+data class AnswerOption(val label: String, val text: String, val box: Box? = null)
 
 /** Question and options extracted from a screenshot. */
 data class ParsedQuestion(
@@ -23,6 +26,8 @@ data class ParsedQuestion(
     /** All recognized screen text, top to bottom. Lets the AI recover options the heuristics missed. */
     val context: String = "",
     val language: String? = null,
+    /** Position of a Submit / Send / Vote button in the captured frame, when OCR saw one. */
+    val submitBox: Box? = null,
 ) {
     /** True when both questions are the same, tolerating small OCR jitter. */
     fun isSameAs(other: ParsedQuestion): Boolean {

@@ -29,10 +29,24 @@ class AnswerParserTest {
     }
 
     @Test
-    fun `option letter wins over mismatching text`() {
-        val a = AnswerParser.parse("""{"answer":"Sydney","option":"b","confidence":"medium","explanation":""}""", mc)
+    fun `answer text wins over a mismatching letter`() {
+        val a = AnswerParser.parse("""{"answer":"Canberra","option":"C","confidence":"high","explanation":""}""", mc)
         assertEquals("Canberra", a.answer)
         assertEquals("B", a.option)
+    }
+
+    @Test
+    fun `letter is used when the answer text is empty`() {
+        val a = AnswerParser.parse("""{"answer":"","option":"c","confidence":"high","explanation":""}""", mc)
+        assertEquals("Melbourne", a.answer)
+        assertEquals("C", a.option)
+    }
+
+    @Test
+    fun `close OCR variant of an option is matched`() {
+        val a = AnswerParser.parse("""{"answer":"Canbera","option":"A","confidence":"high","explanation":""}""", mc)
+        assertEquals("B", a.option)
+        assertEquals("Canberra", a.answer)
     }
 
     @Test

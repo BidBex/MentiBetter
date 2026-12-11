@@ -36,6 +36,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.answerai.settings.AppSettings
+import com.answerai.settings.AutoAnswer
 import com.answerai.settings.OverlaySize
 import com.answerai.ui.ApiState
 import com.answerai.ui.MainViewModel
@@ -46,8 +47,9 @@ import com.answerai.ui.components.Tone
 import kotlin.math.roundToInt
 
 @Composable
-fun SettingsScreen(viewModel: MainViewModel, modifier: Modifier) {
+fun SettingsScreen(viewModel: MainViewModel, modifier: Modifier, onSetUpAccessibility: () -> Unit) {
     val settings by viewModel.settings.collectAsState()
+    val permissions by viewModel.permissions.collectAsState()
     val api by viewModel.api.collectAsState()
     val models by viewModel.models.collectAsState()
 
@@ -67,6 +69,31 @@ fun SettingsScreen(viewModel: MainViewModel, modifier: Modifier) {
                 viewModel.update { s -> s.copy(manualRefresh = it) }
             }
             Hint("Text recognition uses the bundled Latin-script model (English, Spanish, French, German, etc.).")
+        }
+
+        SectionCard(title = "Auto-answer") {
+            val modes = AutoAnswer.entries
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                modes.forEachIndexed { index, mode ->
+                    SegmentedButton(
+                        selected = settings.autoAnswer == mode,
+                        onClick = { viewModel.update { it.copy(autoAnswer = mode) } },
+                        shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                    ) { Text(mode.label, maxLines = 1) }
+                }
+            }
+            Hint(
+                "When an answer has high or medium confidence, AnswerAI taps the option (or types the answer into the text box)" +
+                    " and, with \"Select & submit\", presses Submit. Each question is answered once. Check answers yourself: AI can be wrong.",
+            )
+            SwitchRow("✓ button also submits", "The ✓ in the floating window fills in the answer and presses Submit", settings.fillButtonSubmits) {
+                viewModel.update { s -> s.copy(fillButtonSubmits = it) }
+            }
+            if (!permissions.accessibility) {
+                StatusRow("Accessibility service", "Off. Needed for auto-answer and the ✓ button.", Tone.WARN) {
+                    TextButton(onClick = onSetUpAccessibility) { Text("Set up") }
+                }
+            }
         }
 
         SectionCard(title = "Language") {

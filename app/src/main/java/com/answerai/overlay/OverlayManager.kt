@@ -28,6 +28,7 @@ class OverlayManager(
     private val runtime: AssistantRuntime,
     private val settings: SettingsRepository,
     private val onRefresh: () -> Unit,
+    private val onFill: () -> Unit,
     private val onClose: () -> Unit,
 ) : OverlayHost {
 
@@ -77,6 +78,7 @@ class OverlayManager(
                         onExpand = { expanded.value = true },
                         onMinimize = { expanded.value = false },
                         onRefresh = onRefresh,
+                        onFill = onFill,
                         onClose = onClose,
                     ),
                 )

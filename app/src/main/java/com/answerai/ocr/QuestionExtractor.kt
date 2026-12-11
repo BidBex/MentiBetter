@@ -34,10 +34,16 @@ class QuestionExtractor {
         val bottom: Int = rows.maxOf { it.box.bottom }
         val left: Int = rows.minOf { it.box.left }
         val avgLineHeight: Double = rows.map { it.box.height }.average()
+        val box: Box = Box(left, top, rows.maxOf { it.box.right }, bottom)
     }
 
     fun extract(ocr: OcrResult, ignore: Box? = null): Extraction {
         if (ocr.lines.isEmpty()) return Extraction.NotFound("No text on screen")
+
+        val submitBox = ocr.lines
+            .filter { ignore == null || !ignore.containsCenterOf(it.box) }
+            .lastOrNull { it.text.trim().lowercase().trimEnd('.', '!') in SUBMIT_WORDS }
+            ?.box
 
         val topLimit = (ocr.height * STATUS_BAR_FRACTION).toInt()
         val bottomLimit = (ocr.height * (1 - NAV_BAR_FRACTION)).toInt()
@@ -62,15 +68,15 @@ class QuestionExtractor {
                 it.text.length <= MAX_OPTION_CHARS
         }
         val options = alignedOptions(below, ocr.width)
-            .map { stripMarker(it.text) }
-            .filter { it.isNotBlank() }
-            .distinct()
+            .map { stripMarker(it.text) to it.box }
+            .filter { it.first.isNotBlank() }
+            .distinctBy { it.first }
             .take(MAX_OPTIONS)
-            .mapIndexed { i, text -> AnswerOption(('A' + i).toString(), text) }
+            .mapIndexed { i, (text, box) -> AnswerOption(('A' + i).toString(), text, box) }
 
         val screenText = rows.joinToString("\n") { it.text }.take(MAX_SCREEN_TEXT_CHARS)
         val language = LanguageDetector.detect(questionText + " " + options.joinToString(" ") { it.text })
-        return Extraction.Found(ParsedQuestion(questionText, options, screenText, language))
+        return Extraction.Found(ParsedQuestion(questionText, options, screenText, language, submitBox))
     }
 
     /** Joins OCR lines that sit on the same row and are close together horizontally. */
@@ -170,6 +176,13 @@ class QuestionExtractor {
         /** Radio buttons / checkboxes that OCR reads as a letter in front of the option text. */
         val RADIO_PREFIX = Regex("^[oO○◯●◉□☐]\\s+(?=\\S)")
         val RADIO_GLYPHS = setOf("o", "O", "○", "◯", "●", "◉", "□", "☐")
+
+        /** Submit buttons in common quiz UI languages. */
+        val SUBMIT_WORDS = setOf(
+            "submit", "send", "vote", "submit vote", "submit answer", "enviar", "votar", "envoyer", "voter",
+            "valider", "absenden", "senden", "abstimmen", "invia", "vota", "verzenden", "stemmen", "versturen",
+            "wyślij", "głosuj", "gönder", "oy ver", "отправить", "submeter",
+        )
 
         val NOISE_EXACT = setOf(
             "submit", "next", "vote", "back", "skip", "send", "continue", "ok", "cancel", "close", "menu",

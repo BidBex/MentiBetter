@@ -129,6 +129,18 @@ class MentimeterLayoutTest {
         assertEquals("How many legs do 2 horses have?", result.question.question)
         assertEquals(listOf("2", "4", "8", "10"), result.question.options.map { it.text })
         assertTrue(result.question.context.contains("horses have?"))
+        // Option positions are kept so the right one can be tapped.
+        val eight = result.question.options[2].box!!
+        assertTrue(eight.centerY in 1060..1095)
+    }
+
+    @Test
+    fun `submit button position is detected`() {
+        val withSubmit = OcrResult(screen.lines + at("Submit", 290, 1300, 430, 1340), 720, 1600)
+        val result = extractor.extract(withSubmit)
+        require(result is Extraction.Found)
+        assertEquals(1320, result.question.submitBox!!.centerY)
+        assertEquals(listOf("2", "4", "8", "10"), result.question.options.map { it.text })
     }
 
     @Test

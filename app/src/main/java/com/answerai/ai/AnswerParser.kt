@@ -3,6 +3,7 @@ package com.answerai.ai
 import com.answerai.data.AiAnswer
 import com.answerai.data.Confidence
 import com.answerai.data.ParsedQuestion
+import com.answerai.utils.TextSimilarity
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -24,16 +25,18 @@ object AnswerParser {
         val explanation = str("explanation")
 
         if (question.options.isNotEmpty()) {
+            // The answer text is what the model actually means; letters are easy for it to mix up.
+            val byText = matchOptionText(answer, question)
             val byLabel = option?.let { label -> question.options.firstOrNull { it.label == label } }
-            if (byLabel != null) {
-                // The letter is authoritative; keep answer text consistent with it.
-                answer = byLabel.text
-            } else {
-                // Letter missing or invalid: try to match the answer text to an option.
-                val byText = question.options.firstOrNull { it.text.equals(answer, ignoreCase = true) }
-                if (byText != null) {
+            when {
+                byText != null -> {
                     option = byText.label
-                } else {
+                    answer = byText.text
+                }
+                byLabel != null && answer.isBlank() -> {
+                    answer = byLabel.text
+                }
+                else -> {
                     // Not one of the detected options (OCR may have missed some): keep the answer, flag it.
                     option = null
                     if (answer.isNotBlank() && confidence != Confidence.UNCERTAIN) confidence = Confidence.LOW
@@ -45,6 +48,17 @@ object AnswerParser {
 
         if (answer.isBlank()) confidence = Confidence.UNCERTAIN
         return AiAnswer(answer, option, confidence, explanation)
+    }
+
+    /** Exact match after normalization, else the single option that is clearly closest (>= 0.85). */
+    private fun matchOptionText(answer: String, question: ParsedQuestion): com.answerai.data.AnswerOption? {
+        if (answer.isBlank()) return null
+        val normalized = TextSimilarity.normalize(answer)
+        question.options.firstOrNull { TextSimilarity.normalize(it.text) == normalized }?.let { return it }
+        val scored = question.options.map { it to TextSimilarity.ratio(it.text, answer) }.sortedByDescending { it.second }
+        val best = scored.firstOrNull() ?: return null
+        val second = scored.getOrNull(1)?.second ?: 0.0
+        return if (best.second >= 0.85 && best.second - second >= 0.1) best.first else null
     }
 
     private fun extractObject(raw: String): JsonObject? {

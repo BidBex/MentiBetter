@@ -3,6 +3,7 @@ package com.answerai.service
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
+import com.answerai.action.AnswerActor
 import com.answerai.ai.AiConfig
 import com.answerai.ai.AiException
 import com.answerai.ai.AnswerEngine
@@ -11,12 +12,14 @@ import com.answerai.data.AiAnswer
 import com.answerai.data.AnswerCache
 import com.answerai.data.AnswerResult
 import com.answerai.data.Box
+import com.answerai.data.Confidence
 import com.answerai.data.ParsedQuestion
 import com.answerai.ocr.Extraction
 import com.answerai.ocr.OcrEngine
 import com.answerai.ocr.OcrException
 import com.answerai.ocr.QuestionExtractor
 import com.answerai.settings.AppSettings
+import com.answerai.settings.AutoAnswer
 import com.answerai.settings.SettingsRepository
 import com.answerai.utils.FrameHasher
 import com.answerai.utils.FrameSample
@@ -70,6 +73,21 @@ class AssistantPipeline(
     private var lastAnswerOk = false
     private var cooldownUntil = 0L
     private var lastNetworkAt = 0L
+    private var lastActedQuestion: ParsedQuestion? = null
+    private var actionJob: Job? = null
+
+    private val actor = AnswerActor(
+        toScreen = ::frameToScreen,
+        withOverlayHidden = { block ->
+            overlay.setHiddenForCapture(true)
+            try {
+                delay(OVERLAY_HIDE_FOR_TAP_MS)
+                block()
+            } finally {
+                overlay.setHiddenForCapture(false)
+            }
+        },
+    )
 
     fun start() {
         loopJob?.cancel()
@@ -81,14 +99,50 @@ class AssistantPipeline(
     fun stop() {
         loopJob?.cancel()
         analysisJob?.cancel()
+        actionJob?.cancel()
         overlay.setHiddenForCapture(false)
+    }
+
+    /** Overlay fill button: fill in the current answer now. */
+    fun fillNow() {
+        val result = runtime.state.value.result ?: return
+        scope.launch {
+            val submit = settings.current().fillButtonSubmits
+            act(result.question, result.answer, submit)
+        }
+    }
+
+    private fun act(question: ParsedQuestion, answer: AiAnswer, submit: Boolean) {
+        actionJob?.cancel()
+        lastActedQuestion = question
+        runtime.update { it.copy(actionBusy = true, actionMessage = null) }
+        actionJob = scope.launch {
+            val outcome = try {
+                actor.fill(question, answer, submit).message
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e(TAG, "Auto-answer failed", e)
+                "Could not fill in the answer."
+            }
+            runtime.update { it.copy(actionBusy = false, actionMessage = outcome) }
+        }
+    }
+
+    /** Auto-answer after a fresh answer: only confident answers, once per question. */
+    private fun maybeAutoAct(s: AppSettings, question: ParsedQuestion, answer: AiAnswer) {
+        if (s.autoAnswer == AutoAnswer.OFF) return
+        if (answer.confidence != Confidence.HIGH && answer.confidence != Confidence.MEDIUM) return
+        val acted = lastActedQuestion
+        if (acted != null && acted.isSameAs(question)) return
+        act(question, answer, submit = s.autoAnswer == AutoAnswer.SUBMIT)
     }
 
     /** User-initiated analysis. Always restarts, even if an analysis is in progress. */
     fun refresh() {
         analysisJob?.cancel()
         cooldownUntil = 0L
-        runtime.update { it.copy(phase = Phase.CAPTURING, capture = StageStatus.ACTIVE, message = null) }
+        runtime.update { it.copy(phase = Phase.CAPTURING, capture = StageStatus.ACTIVE, message = null, actionMessage = null) }
         analysisJob = scope.launch { guarded { analyze(manual = true) } }
     }
 
@@ -199,6 +253,7 @@ class AssistantPipeline(
 
         cache.get(parsed)?.let { cached ->
             finish(parsed, cached, start, fromCache = true, captureMs = captureMs, ocrMs = ocrMs, aiMs = 0)
+            maybeAutoAct(s, parsed, cached)
             return
         }
 
@@ -214,6 +269,7 @@ class AssistantPipeline(
             cache.put(parsed, answer)
             finish(parsed, answer, start, fromCache = false, captureMs = captureMs, ocrMs = ocrMs,
                 aiMs = SystemClock.elapsedRealtime() - aiStart)
+            maybeAutoAct(s, parsed, answer)
         } catch (e: AiException) {
             Log.w(TAG, "AI request failed: ${e.message}")
             if (e is AiException.RateLimited) {
@@ -286,6 +342,16 @@ class AssistantPipeline(
         }
     }
 
+    /** Captured-frame pixels to real screen pixels (the capture is downscaled). */
+    private fun frameToScreen(b: Box): Box {
+        val cw = capture.captureWidth
+        val ch = capture.captureHeight
+        if (cw == 0 || ch == 0) return b
+        val fx = capture.screenWidth.toFloat() / cw
+        val fy = capture.screenHeight.toFloat() / ch
+        return Box((b.left * fx).toInt(), (b.top * fy).toInt(), (b.right * fx).toInt(), (b.bottom * fy).toInt())
+    }
+
     private fun overlayBoundsInFrame(): Box? {
         val b = overlay.boundsOnScreen() ?: return null
         val sw = capture.screenWidth
@@ -303,5 +369,6 @@ class AssistantPipeline(
         const val DEFAULT_RATE_LIMIT_COOLDOWN_MS = 10_000L
         /** Re-open the connection if it has been idle longer than this (servers drop idle connections). */
         const val WARM_CONNECTION_MS = 45_000L
+        const val OVERLAY_HIDE_FOR_TAP_MS = 30L
     }
 }
