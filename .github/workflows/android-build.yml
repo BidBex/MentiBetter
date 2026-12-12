@@ -23,8 +23,13 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # ubuntu-latest ships with an Android SDK at $ANDROID_SDK_ROOT. We use it
+      # directly instead of android-actions/setup-android, which fails on current
+      # runners by trying to install the obsolete "tools" package. We only accept
+      # licenses here; the Android Gradle Plugin downloads the exact platform and
+      # build-tools the project needs during the build.
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
