@@ -7,8 +7,12 @@ name: Build APK
 on:
   push:
     branches: ["**"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -56,3 +60,19 @@ jobs:
           name: answerai-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: warn
+
+      # When the build runs for a version tag (e.g. v1.4.0), attach the APKs to the
+      # matching GitHub Release. This runs on GitHub's network, which can reach the
+      # release upload host that the development sandbox cannot.
+      - name: Attach APKs to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          cp app/build/outputs/apk/debug/app-debug.apk "AnswerAI-${VERSION}-debug.apk"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "AnswerAI-${VERSION}-release-unsigned.apk" 2>/dev/null || true
+          # Create the release if it does not exist yet, then upload (clobbering any existing asset of the same name).
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "AnswerAI $VERSION" --notes "Automated build for $TAG."
+          gh release upload "$TAG" AnswerAI-${VERSION}-*.apk --clobber
