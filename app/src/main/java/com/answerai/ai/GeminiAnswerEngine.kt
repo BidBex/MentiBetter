@@ -117,6 +117,12 @@ class GeminiAnswerEngine(
                 put("maxOutputTokens", MAX_OUTPUT_TOKENS)
                 put("responseMimeType", "application/json")
                 put("responseSchema", responseSchema())
+                // Disable "thinking" on Gemini 2.5 Flash-class models. These are short
+                // classification answers, so the extra reasoning latency is not worth it.
+                // Models that ignore this field are unaffected.
+                putJsonObject("thinkingConfig") {
+                    put("thinkingBudget", 0)
+                }
             }
         }
         return root.toString()
@@ -206,7 +212,9 @@ class GeminiAnswerEngine(
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private val JSON = Json { ignoreUnknownKeys = true }
         private const val REQUEST_TIMEOUT_S = 20L
-        private const val MAX_OUTPUT_TOKENS = 2048
+        // The response is one letter, a short answer and a one-sentence explanation, so a small
+        // cap is plenty and keeps generation fast.
+        private const val MAX_OUTPUT_TOKENS = 512
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(8, TimeUnit.SECONDS)

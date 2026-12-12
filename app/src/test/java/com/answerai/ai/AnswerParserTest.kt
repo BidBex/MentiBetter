@@ -4,6 +4,7 @@ import com.answerai.data.AnswerOption
 import com.answerai.data.Confidence
 import com.answerai.data.ParsedQuestion
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -42,10 +43,22 @@ class AnswerParserTest {
     }
 
     @Test
-    fun `answer that is not an option becomes uncertain`() {
+    fun `off answer with no matching option keeps the model text instead of giving up`() {
+        // "Perth" is not one of the options and is not close to any, so there is no option letter,
+        // but we keep the model's answer rather than forcing "uncertain".
         val a = AnswerParser.parse("""{"answer":"Perth","option":"","confidence":"high","explanation":""}""", mc)
-        assertEquals(Confidence.UNCERTAIN, a.confidence)
-        assertTrue(a.isUncertain)
+        assertNull(a.option)
+        assertEquals("Perth", a.answer)
+        assertFalse(a.isUncertain)
+    }
+
+    @Test
+    fun `fuzzy matches option text despite OCR jitter`() {
+        // Option text stored as "Canberra"; model answers a slightly different form.
+        val a = AnswerParser.parse("""{"answer":"Canberra ","option":"","confidence":"high","explanation":""}""", mc)
+        assertEquals("B", a.option)
+        assertEquals("Canberra", a.answer)
+        assertFalse(a.isUncertain)
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.answerai.ai
 import com.answerai.data.AiAnswer
 import com.answerai.data.Confidence
 import com.answerai.data.ParsedQuestion
+import com.answerai.utils.TextSimilarity
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -11,6 +12,9 @@ import kotlinx.serialization.json.jsonObject
 
 /** Turns the model's JSON text into an [AiAnswer], reconciling the option letter and answer text. */
 object AnswerParser {
+    /** How close the model's answer text must be to an option (0..1) to count as that option. */
+    private const val OPTION_MATCH_THRESHOLD = 0.7
+
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     fun parse(raw: String, question: ParsedQuestion): AiAnswer {
@@ -29,13 +33,19 @@ object AnswerParser {
                 // The letter is authoritative; keep answer text consistent with it.
                 answer = byLabel.text
             } else {
-                // Letter missing or invalid: try to match the answer text to an option.
-                val byText = question.options.firstOrNull { it.text.equals(answer, ignoreCase = true) }
-                if (byText != null) {
-                    option = byText.label
+                // Letter missing or invalid: match the answer text to an option. OCR and marker
+                // stripping make the stored option text drift, so match fuzzily instead of exactly
+                // and fall back to the closest option rather than giving up with "uncertain".
+                val best = question.options
+                    .map { it to TextSimilarity.ratio(it.text, answer) }
+                    .maxByOrNull { it.second }
+                if (best != null && best.second >= OPTION_MATCH_THRESHOLD) {
+                    option = best.first.label
+                    answer = best.first.text
                 } else {
                     option = null
-                    if (answer.isNotBlank()) confidence = Confidence.UNCERTAIN // answer is not one of the options
+                    // Keep the model's answer text; only mark uncertain if there is nothing to show.
+                    if (answer.isBlank()) confidence = Confidence.UNCERTAIN
                 }
             }
         } else {

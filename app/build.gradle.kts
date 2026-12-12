@@ -46,8 +46,8 @@ android {
         applicationId = "com.answerai"
         minSdk = 29
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.4.0"
+        versionCode = 7
+        versionName = "1.5.0"
 
         // NOTE: a key placed here is compiled into the APK and can be extracted.
         // Leave empty in distributed builds and let users enter their own key in Settings,

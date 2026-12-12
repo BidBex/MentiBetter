@@ -3,7 +3,11 @@ package com.answerai.data
 /**
  * Small in-memory LRU cache of answered questions. Lookup is fuzzy (see [ParsedQuestion.isSameAs])
  * so that minor OCR differences between two captures of the same question still hit the cache.
- * Only confident answers are stored; uncertain ones should be retried.
+ *
+ * Both confident and uncertain answers are stored. Caching an uncertain result stops the auto
+ * pipeline from asking the model again every poll while the same (unanswerable) question is on
+ * screen. A manual refresh bypasses the cache (see [AnswerCache.put] / the pipeline), so the user
+ * can still force a retry.
  */
 class AnswerCache(private val capacity: Int = 100) {
     private val entries = ArrayDeque<Pair<ParsedQuestion, AiAnswer>>()
@@ -19,10 +23,15 @@ class AnswerCache(private val capacity: Int = 100) {
 
     @Synchronized
     fun put(question: ParsedQuestion, answer: AiAnswer) {
-        if (answer.isUncertain) return
         entries.removeAll { it.first.isSameAs(question) }
         entries.addLast(question to answer)
         while (entries.size > capacity) entries.removeFirst()
+    }
+
+    /** Remove a cached entry so the next lookup misses and the question is asked again. */
+    @Synchronized
+    fun invalidate(question: ParsedQuestion) {
+        entries.removeAll { it.first.isSameAs(question) }
     }
 
     @Synchronized

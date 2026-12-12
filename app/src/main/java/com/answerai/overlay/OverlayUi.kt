@@ -210,6 +210,7 @@ private fun AnswerBody(state: AssistantState, settings: AppSettings, actions: Ov
         Text("AI Answer:", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
         if (answer.isUncertain) {
             Text("Not sure about this one", color = Warning, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = actions.onRefresh) { Text("Try again") }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 answer.option?.let {

@@ -57,6 +57,9 @@ class GeminiAnswerEngineTest {
         assertTrue(body.contains("responseSchema"))
         assertTrue(body.contains("application/json"))
         assertTrue(body.contains("B. Canberra"))
+        // Thinking is disabled for speed.
+        assertTrue(body.contains("thinkingConfig"))
+        assertTrue(body.contains("thinkingBudget"))
         assertTrue(!request.path!!.contains("test-key"))
     }
 

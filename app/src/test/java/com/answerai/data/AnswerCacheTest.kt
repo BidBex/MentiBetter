@@ -27,10 +27,19 @@ class AnswerCacheTest {
     }
 
     @Test
-    fun `uncertain answers are not cached`() {
+    fun `uncertain answers are cached so the same question is not re-asked`() {
         val cache = AnswerCache()
         cache.put(q("Who wrote this obscure line?"), AiAnswer("", null, Confidence.UNCERTAIN, ""))
-        assertEquals(0, cache.size)
+        assertEquals(1, cache.size)
+        assertNotNull(cache.get(q("Who wrote this obscure line?")))
+    }
+
+    @Test
+    fun `invalidate removes an entry so it is asked again`() {
+        val cache = AnswerCache()
+        cache.put(q("What is the capital of Australia?", "Sydney", "Canberra"), a("Canberra"))
+        cache.invalidate(q("What is the capital of Australia?", "Sydney", "Canberra"))
+        assertNull(cache.get(q("What is the capital of Australia?", "Sydney", "Canberra")))
     }
 
     @Test

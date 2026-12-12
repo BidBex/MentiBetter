@@ -62,6 +62,8 @@ class AssistantPipeline(
     private var pendingChange = false
     private var lastQuestion: ParsedQuestion? = null
     private var lastAnswerOk = false
+    /** True once the current question has a settled answer (confident OR uncertain). */
+    private var lastAnswered = false
     private var cooldownUntil = 0L
 
     /** Poll loop for automatic detection. Runs until cancelled. */
@@ -180,16 +182,24 @@ class AssistantPipeline(
             runtime.update { it.copy(ocr = StageStatus.OK, detectedQuestion = parsed) }
 
             // Same question as before and already answered: nothing to do (also covers OCR jitter).
+            // This now fires for a settled uncertain answer too, so the pipeline stops re-asking the
+            // model every poll while the same (unanswerable) question stays on screen.
             val previous = lastQuestion
-            if (!manual && lastAnswerOk && previous != null && previous.isSameAs(parsed)) {
+            if (!manual && lastAnswered && previous != null && previous.isSameAs(parsed)) {
                 runtime.update { it.copy(phase = Phase.DONE) }
                 return
             }
 
-            val cached = cache.get(parsed)
-            if (cached != null) {
-                finish(parsed, cached, SystemClock.elapsedRealtime() - start, fromCache = true)
-                return
+            // A manual refresh is an explicit "try again", so drop any cached answer for this
+            // question and re-ask the model. The auto path still uses the cache.
+            if (manual) {
+                cache.invalidate(parsed)
+            } else {
+                val cached = cache.get(parsed)
+                if (cached != null) {
+                    finish(parsed, cached, SystemClock.elapsedRealtime() - start, fromCache = true)
+                    return
+                }
             }
 
             val config = AiConfig(s.apiKey, s.baseUrl, s.model, s.answerLanguage)
@@ -208,6 +218,7 @@ class AssistantPipeline(
                     cooldownUntil = SystemClock.elapsedRealtime() + (e.retryAfterMs ?: DEFAULT_RATE_LIMIT_COOLDOWN_MS)
                 }
                 lastAnswerOk = false
+                lastAnswered = false
                 runtime.update { it.copy(ai = StageStatus.ERROR) }
                 fail(e.message ?: "AI request failed.")
             }
@@ -233,6 +244,7 @@ class AssistantPipeline(
     private fun finish(question: ParsedQuestion, answer: AiAnswer, elapsedMs: Long, fromCache: Boolean) {
         lastQuestion = question
         lastAnswerOk = !answer.isUncertain
+        lastAnswered = true
         runtime.update {
             it.copy(
                 phase = Phase.DONE,
