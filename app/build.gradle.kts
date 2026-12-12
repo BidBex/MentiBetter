@@ -65,11 +65,33 @@ android {
         )
     }
 
+    // Release signing. Keystore path and passwords are read via loadLocalConfig
+    // (environment variable, then local.properties, then .env) so no secret is
+    // committed. Keystores and local.properties are already git-ignored.
+    // If no keystore is configured the release build stays unsigned, exactly
+    // as before, so this change never breaks a checkout that lacks the key.
+    val releaseStorePath = loadLocalConfig("RELEASE_STORE_FILE")
+    val hasReleaseKeystore = releaseStorePath.isNotBlank() && rootProject.file(releaseStorePath).exists()
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = rootProject.file(releaseStorePath)
+                storePassword = loadLocalConfig("RELEASE_STORE_PASSWORD")
+                keyAlias = loadLocalConfig("RELEASE_KEY_ALIAS")
+                keyPassword = loadLocalConfig("RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
