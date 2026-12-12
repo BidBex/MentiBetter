@@ -4,3 +4,12 @@ sdk.dir=/path/to/Android/Sdk
 # Optional AI configuration, same keys as .env.example (git-ignored file)
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-flash-latest
+
+# Release signing (git-ignored). Needed to build an installable signed APK.
+# Path is relative to the repository root. Generate the keystore with keytool:
+#   keytool -genkeypair -v -keystore release.jks -alias answerai \
+#           -keyalg RSA -keysize 2048 -validity 10000
+RELEASE_STORE_FILE=release.jks
+RELEASE_STORE_PASSWORD=
+RELEASE_KEY_ALIAS=answerai
+RELEASE_KEY_PASSWORD=
