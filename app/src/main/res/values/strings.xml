@@ -6,4 +6,6 @@
     <string name="notification_text">Tap to open. The floating assistant is active.</string>
     <string name="notification_action_stop">Stop</string>
     <string name="notification_action_refresh">Analyze</string>
+    <string name="accessibility_service_label">AnswerAI typing</string>
+    <string name="accessibility_service_description">Lets AnswerAI type an answer into an open-ended question field. It only fills the field and never taps or submits for you.</string>
 </resources>

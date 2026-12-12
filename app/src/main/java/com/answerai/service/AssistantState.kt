@@ -11,6 +11,19 @@ enum class Phase { STOPPED, IDLE, CAPTURING, READING, THINKING, DONE, ERROR }
 
 enum class StageStatus { IDLE, ACTIVE, OK, ERROR }
 
+/** Result of the last "type the answer into the field" request. */
+enum class TypingStatus {
+    IDLE,
+    TYPING,
+    DONE,
+    /** The accessibility service is not enabled. */
+    SERVICE_OFF,
+    /** No editable field was found on screen. */
+    NO_FIELD,
+    /** There is no confident answer to type. */
+    NOTHING_TO_TYPE,
+}
+
 data class AssistantState(
     val running: Boolean = false,
     val phase: Phase = Phase.STOPPED,
@@ -22,6 +35,8 @@ data class AssistantState(
     val result: AnswerResult? = null,
     /** Short user-facing hint or error, shown with a retry action when [phase] is ERROR. */
     val message: String? = null,
+    /** Outcome of the last auto-type request. */
+    val typing: TypingStatus = TypingStatus.IDLE,
 ) {
     val isBusy: Boolean get() = phase == Phase.CAPTURING || phase == Phase.READING || phase == Phase.THINKING
 }

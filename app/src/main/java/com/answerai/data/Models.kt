@@ -16,6 +16,13 @@ data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
 /** One answer option found on screen, labelled A, B, C... in reading order. */
 data class AnswerOption(val label: String, val text: String)
 
+/**
+ * How the question is answered on screen.
+ * - [MULTIPLE_CHOICE]: options are listed; you pick one (by tapping it, with or without a submit button).
+ * - [OPEN_ENDED]: no options; you type a free-text answer into a field.
+ */
+enum class QuestionKind { MULTIPLE_CHOICE, OPEN_ENDED }
+
 /** Question and options extracted from a screenshot. */
 data class ParsedQuestion(
     val question: String,
@@ -23,6 +30,9 @@ data class ParsedQuestion(
     val context: String = "",
     val language: String? = null,
 ) {
+    /** Open-ended when no options were detected, otherwise multiple choice. */
+    val kind: QuestionKind get() = if (options.isEmpty()) QuestionKind.OPEN_ENDED else QuestionKind.MULTIPLE_CHOICE
+
     /** True when both questions are the same, tolerating small OCR jitter. */
     fun isSameAs(other: ParsedQuestion): Boolean {
         if (TextSimilarity.ratio(question, other.question) < SAME_QUESTION_THRESHOLD) return false
@@ -60,6 +70,9 @@ data class AiAnswer(
     val explanation: String,
 ) {
     val isUncertain: Boolean get() = confidence == Confidence.UNCERTAIN || answer.isBlank()
+
+    /** Text that can be typed into an open-ended answer field, or null when there is nothing usable. */
+    val typeableText: String? get() = answer.trim().takeIf { it.isNotBlank() && !isUncertain }
 }
 
 data class AnswerResult(

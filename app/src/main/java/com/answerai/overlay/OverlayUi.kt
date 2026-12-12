@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,8 +42,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.answerai.data.QuestionKind
 import com.answerai.service.AssistantState
 import com.answerai.service.Phase
+import com.answerai.service.TypingStatus
 import com.answerai.settings.AppSettings
 import com.answerai.ui.components.formatDuration
 import com.answerai.ui.components.label
@@ -59,6 +62,7 @@ class OverlayActions(
     val onMinimize: () -> Unit,
     val onRefresh: () -> Unit,
     val onClose: () -> Unit,
+    val onTypeAnswer: () -> Unit,
 )
 
 @Composable
@@ -152,7 +156,7 @@ private fun Body(state: AssistantState, settings: AppSettings, actions: OverlayA
     when {
         state.isBusy -> BusyBody(state)
         state.phase == Phase.ERROR -> ErrorBody(state.message ?: "Something went wrong.", actions.onRefresh)
-        state.phase == Phase.DONE && state.result != null -> AnswerBody(state, settings)
+        state.phase == Phase.DONE && state.result != null -> AnswerBody(state, settings, actions)
         else -> Text(
             state.message ?: if (settings.autoDetect) "Waiting for a question on screen…" else "Tap refresh to analyze the screen.",
             color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp,
@@ -189,7 +193,7 @@ private fun ErrorBody(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun AnswerBody(state: AssistantState, settings: AppSettings) {
+private fun AnswerBody(state: AssistantState, settings: AppSettings, actions: OverlayActions) {
     val result = state.result ?: return
     val answer = result.answer
     var showExplanation by remember(result) { mutableStateOf(settings.showExplanationByDefault) }
@@ -246,6 +250,46 @@ private fun AnswerBody(state: AssistantState, settings: AppSettings) {
                     .padding(top = 6.dp)
                     .clickable { showExplanation = !showExplanation },
             )
+        }
+
+        // Open-ended question with a confident answer: offer to type it (never submit).
+        if (result.question.kind == QuestionKind.OPEN_ENDED && answer.typeableText != null) {
+            Spacer(Modifier.height(8.dp))
+            TypeAnswerRow(state.typing, actions.onTypeAnswer)
+        }
+    }
+}
+
+@Composable
+private fun TypeAnswerRow(typing: TypingStatus, onTypeAnswer: () -> Unit) {
+    Column {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .border(BorderStroke(1.dp, Accent.copy(alpha = 0.5f)), RoundedCornerShape(10.dp))
+                .clickable(enabled = typing != TypingStatus.TYPING, onClick = onTypeAnswer)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            if (typing == TypingStatus.TYPING) {
+                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Accent)
+                Spacer(Modifier.width(8.dp))
+            } else {
+                Icon(Icons.Default.Create, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text("Type answer", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        val note = when (typing) {
+            TypingStatus.DONE -> "Typed into the field. It does not submit — send it yourself." to Success
+            TypingStatus.SERVICE_OFF -> "Enable the AnswerAI typing service in Accessibility settings, then try again." to Warning
+            TypingStatus.NO_FIELD -> "No text field found. Tap the answer box first, then Type answer." to Warning
+            TypingStatus.NOTHING_TO_TYPE -> "No confident answer to type." to Warning
+            else -> null
+        }
+        note?.let { (text, color) ->
+            Spacer(Modifier.height(4.dp))
+            Text(text, color = color, fontSize = 11.sp)
         }
     }
 }

@@ -110,6 +110,7 @@ class AssistantService : Service() {
             settings = container.settings,
             onRefresh = { pipeline?.let { p -> scope.launch { p.refresh() } } },
             onClose = { stopAssistant() },
+            onTypeAnswer = { typeCurrentAnswer() },
         )
         overlay = overlayManager
 
@@ -142,6 +143,35 @@ class AssistantService : Service() {
         loop = scope.launch { p.runAutoDetection() }
         // Analyze right away so the user sees an answer without tapping anything.
         scope.launch { p.refresh() }
+    }
+
+    /** Type the current answer into the focused field of the app below, without submitting. */
+    private fun typeCurrentAnswer() {
+        val text = runtime.state.value.result?.answer?.typeableText
+        if (text == null) {
+            runtime.update { it.copy(typing = TypingStatus.NOTHING_TO_TYPE) }
+            return
+        }
+        if (!TypingAccessibilityService.isConnected) {
+            runtime.update { it.copy(typing = TypingStatus.SERVICE_OFF) }
+            // Send the user to the accessibility settings so they can enable it.
+            runCatching {
+                startActivity(
+                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+            return
+        }
+        runtime.update { it.copy(typing = TypingStatus.TYPING) }
+        // Hide the overlay briefly so it is not the focused window, then type into the app below.
+        overlay?.setHiddenForCapture(true)
+        scope.launch {
+            kotlinx.coroutines.delay(TYPE_FOCUS_DELAY_MS)
+            val ok = TypingAccessibilityService.type(text)
+            overlay?.setHiddenForCapture(false)
+            runtime.update { it.copy(typing = if (ok) TypingStatus.DONE else TypingStatus.NO_FIELD) }
+        }
     }
 
     private fun failAndStop(message: String) {
@@ -228,6 +258,7 @@ class AssistantService : Service() {
         const val ACTION_REFRESH = "com.answerai.action.REFRESH"
         private const val EXTRA_RESULT_CODE = "result_code"
         private const val EXTRA_RESULT_DATA = "result_data"
+        private const val TYPE_FOCUS_DELAY_MS = 150L
 
         /** Call from a foreground Activity after the user accepted the MediaProjection consent dialog. */
         fun start(context: Context, resultCode: Int, data: Intent) {

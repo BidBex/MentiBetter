@@ -30,6 +30,7 @@ class OverlayManager(
     private val settings: SettingsRepository,
     private val onRefresh: () -> Unit,
     private val onClose: () -> Unit,
+    private val onTypeAnswer: () -> Unit,
 ) : OverlayHost {
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -79,6 +80,7 @@ class OverlayManager(
                         onMinimize = { expanded.value = false },
                         onRefresh = onRefresh,
                         onClose = onClose,
+                        onTypeAnswer = onTypeAnswer,
                     ),
                 )
             }

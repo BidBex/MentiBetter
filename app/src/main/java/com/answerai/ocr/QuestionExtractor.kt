@@ -48,7 +48,11 @@ class QuestionExtractor {
         val questionBlock = pickQuestion(blocks, ocr.height)
             ?: return Extraction.NotFound("No question found")
         val questionText = questionBlock.text
-        if (questionText.count { it.isLetter() } < MIN_QUESTION_LETTERS) {
+        val looksLikeQuestion = questionText.trimEnd().endsWith("?") || questionText.trimEnd().endsWith("？")
+        // Open-ended questions often have only the question and an empty input field, so accept a
+        // shorter question when it clearly reads as one (ends with a question mark).
+        val minLetters = if (looksLikeQuestion) MIN_OPEN_QUESTION_LETTERS else MIN_QUESTION_LETTERS
+        if (questionText.count { it.isLetter() } < minLetters) {
             return Extraction.NotFound("Question looks incomplete")
         }
 
@@ -114,6 +118,7 @@ class QuestionExtractor {
     private companion object {
         const val STATUS_BAR_FRACTION = 0.04
         const val MIN_QUESTION_LETTERS = 6
+        const val MIN_OPEN_QUESTION_LETTERS = 3
         const val MAX_OPTIONS = 10
         const val MAX_OPTION_CHARS = 250
         const val MAX_CONTEXT_CHARS = 200
